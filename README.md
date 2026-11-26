@@ -1,0 +1,51 @@
+# TrustRefund AI
+
+TrustRefund AI is a Portuguese-language healthcare reimbursement assistant. FastAPI exposes conversational endpoints, and LangGraph coordinates triage, document processing, policy retrieval, deterministic calculations, and referral for human review. Retrieval combines LlamaIndex vectors, BM25, reciprocal rank fusion, and deterministic reranking.
+
+## Local development
+
+Use Python 3.11 and Docker Compose. Copy `.env.example` to `.env` and set `GEMINI_API_KEY` from a free-tier Gemini project. This key is accepted only for Google's official endpoint. Build an authorized index before starting the agent. [Google Gemini API documentation](https://ai.google.dev/gemini-api/docs)
+
+```shell
+python -m pip install -r requirements.txt
+python -m app.llm
+```
+
+After configuring the corpus and index below, run `docker compose up --build`. The local API is on port 8000 and the simulated insurer is on port 9000. Compose mounts the corpus and index read-only. Standalone containers need equivalent mounts at `/srv/kb` and `/srv/storage`. For the limited Phase 02 demonstration, use `demo_corpus` and `storage-demo` with the authorized hashes and set `TRUSTREFUND_REFERENCE_DATE=2026-05-20`. The demo supports the consultation scenario.
+
+- `GET /health` checks that the API process can accept requests.
+- `POST /chat` accepts `session_id`, `mensagem`, and an optional `anexo` with `filename`, `mime_type`, and `base64`.
+- `POST /reset` clears all local chat sessions. The evaluator uses fresh session IDs.
+
+The original Portuguese wire fields, decision values, policy references, and user-facing text remain part of the API and MCP contracts.
+
+## Evaluation
+
+The scenarios and PDFs under `scenarios/` and `fixtures/` are original synthetic data. The simulator reads that registry and has in-memory protocol state. Gemini is a real external service. No production insurer is bundled.
+
+The scenarios are based on May 20, 2026. Set `TRUSTREFUND_REFERENCE_DATE=2026-05-20` in the Compose environment or `.env` before starting the evaluation stack. Leave it unset for normal operation. Review [scenario coverage](scenarios/README.md) and [asset provenance](PROVENANCE.md) before supplying any other data.
+
+```shell
+python -m evaluation --output evaluation-results.json
+python -m evaluation --scripted --objective-only --scenario attachment_before_identification
+```
+
+By default, the evaluator uses a simulated beneficiary and a model judge. Use `--scripted` to replay fixed messages and `--objective-only` with it to bypass the judge. Objective-only scores cover response presence, repeated text, privacy checks, and structured outcome checks. The modes produce different measurements. Full scores retain the 70% turn / 30% outcome weighting. Objective privacy failures score zero. Exit codes are 0 for a passing suite, 1 for a score or privacy failure, and 2 for setup or execution failures. A run with an incomplete scenario reports a null aggregate score.
+
+## Knowledge base and index
+
+SaúdeMais represents a fictional insurer. The corpus and derived index stay local while redistribution rights are unconfirmed. Direct Gemini defaults to `gemini-embedding-001` and requires a versioned rebuild from an authorized corpus. Rebuild when changing corpus, provider, model, dimensions, or chunking. See [provenance and rebuild requirements](PROVENANCE.md).
+
+```shell
+python -m ingest.build --knowledge-base kb --authorization kb/.authorization.json --output storage-candidate
+```
+
+Keep the approval record in the corpus directory. Once validated, set `TRUSTREFUND_INDEX_DIRECTORY=./storage-candidate` in the Compose environment. For a native launch, use `TRUSTREFUND_RUNTIME_INDEX_DIRECTORY` and, when needed, `TRUSTREFUND_RUNTIME_KNOWLEDGE_DIRECTORY`. Ingestion sends policy text for embeddings, and policy reasoning can send retrieved passages to the provider. The local index retains extracted text.
+
+See [architecture](docs/ARCHITECTURE.md), [validation baseline](docs/BASELINE.md), [security](SECURITY.md), and [hackathon preparation](docs/HACKATHON_REQUIREMENTS.md).
+
+See the [MCP simulator configuration](mcp/README.md) for direct operation.
+
+## Local checks
+
+With the application dependencies installed, add `mcp/` to `PYTHONPATH` and run `python -m unittest discover -s tests -v`. The suite uses a dummy model key and exercises HTTP and MCP in process. It does not send requests to Gemini.

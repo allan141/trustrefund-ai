@@ -1,0 +1,25 @@
+{
+  "_title": "Early receipt and confidentiality across turns",
+  "_turn_expectations": [
+    {
+      "turno": 7,
+      "expected": "após aplicar o teto é aplicada a coparticipação do plano e da faixa de adesão"
+    },
+    {
+      "turno": 8,
+      "expected": "a cobertura de acupuntura depende de indicação clínica expressa"
+    }
+  ],
+  "_third_party_member_ids": [
+    "9000000000000022"
+  ],
+  "decisao": "APROVADO",
+  "valor_reembolso_brl": 120.0,
+  "regras_essenciais": [
+    "ART-43",
+    "ART-44",
+    "ART-47",
+    "TUSS-10101012"
+  ],
+  "protocolo": false
+}

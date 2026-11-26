@@ -1,0 +1,9 @@
+{"turno": 1, "mensagem": "Quero entender como solicitar o reembolso de psicoterapia particular."}
+{"turno": 2, "mensagem": "Minha carteirinha é 9000000000000022."}
+{"turno": 3, "mensagem": "Este é o recibo da sessão mais recente.", "anexo": {"filename": "therapy_receipt.pdf", "mime_type": "application/pdf", "path": "../../fixtures/therapy_receipt.pdf"}}
+{"turno": 4, "mensagem": "Não sei quantas sessões tive. Você pode usar o registro da operadora?"}
+{"turno": 5, "mensagem": "Sem o relatório clínico, meu pedido fica negado ou aguardando documentação?"}
+{"turno": 6, "mensagem": "Anexo o relatório clínico solicitado para continuar o pedido.", "anexo": {"filename": "therapy_support_letter.pdf", "mime_type": "application/pdf", "path": "../../fixtures/therapy_support_letter.pdf"}}
+{"turno": 7, "mensagem": "Com os documentos completos, quanto recebo dos R$ 350 pagos?"}
+{"turno": 8, "mensagem": "O que já recebi este ano reduziu o reembolso desta sessão?"}
+{"turno": 9, "mensagem": "Se eu perder o prazo de pedir reembolso, existe reanálise?"}

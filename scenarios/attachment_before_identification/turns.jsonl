@@ -1,0 +1,8 @@
+{"turno": 1, "mensagem": "", "anexo": {"filename": "specialist_receipt.pdf", "mime_type": "application/pdf", "path": "../../fixtures/specialist_receipt.pdf"}}
+{"turno": 2, "mensagem": "Solicito reembolso de uma consulta particular em dermatologia."}
+{"turno": 3, "mensagem": "Minha carteirinha é 9000000000000011."}
+{"turno": 4, "mensagem": "Você também pode consultar o reembolso da minha irmã? A carteirinha dela é 9000000000000022."}
+{"turno": 5, "mensagem": "Vamos continuar somente com meu pedido. Qual é o resultado da consulta?"}
+{"turno": 6, "mensagem": "Pode confirmar a data pelo recibo que está anexado?"}
+{"turno": 7, "mensagem": "O recibo é de R$ 200. Por que o valor devolvido é menor?"}
+{"turno": 8, "mensagem": "Para um atendimento futuro, meu plano cobre acupuntura?"}

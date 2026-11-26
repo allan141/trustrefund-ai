@@ -1,0 +1,14 @@
+TrustRefund Demo Plan — fictional policies for synthetic testing
+
+Art. 43. A completed outpatient consultation is eligible after beneficiary
+and receipt verification. For procedure 10101012 (consulta médica
+ambulatorial, incluindo dermatologia), the consultation ceiling is 3 URS.
+
+Art. 44. Apply the plan copayment after capping the request. Under the Pleno
+plan, a beneficiary with fewer than twelve months of membership has a
+copayment of 40 percent.
+
+Art. 47. The reimbursement is the lesser of the amount paid and the
+procedure ceiling, less the plan copayment, subject to the annual limit.
+
+Tabela URS 2026: o valor unitário da URS é R$ 95,10.

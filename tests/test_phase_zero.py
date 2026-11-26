@@ -1,0 +1,142 @@
+from pathlib import Path
+import json
+import os
+import unittest
+from datetime import date, timedelta
+from decimal import Decimal
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+import httpx
+import pymupdf
+
+from app.calculation.reimbursement import calculate_base_reimbursement, calculate_annual_limit_brl
+from app.llm import ModelUnavailable, create_embeddings, embedding_model_name, model_settings
+from app.rag.retriever import HybridRetriever
+from evaluation.citations import valid_citations
+from evaluation.conversation import run_scenario
+from evaluation.scoring import score_scenario
+from insurer_simulator.server import build_server
+
+ROOT = Path(__file__).resolve().parents[1]
+
+with patch.dict(os.environ, {
+    "GEMINI_API_KEY": "test-key",
+}, clear=True), patch("app.rag.retriever.HybridRetriever"):
+    from app.agents.supervisor.graph import _check_filing_deadline
+    from app.main import app
+
+
+class PhaseZeroTests(unittest.TestCase):
+    def test_model_provider_configuration(self):
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}, clear=True):
+            self.assertEqual(model_settings(), ("https://generativelanguage.googleapis.com", "test-key"))
+            self.assertEqual(embedding_model_name(), "gemini-embedding-001")
+            self.assertEqual(create_embeddings().output_dimensionality, 1536)
+            with TemporaryDirectory() as temp:
+                directory = Path(temp)
+                (directory / "manifest.json").write_text("{}", encoding="utf-8")
+                with patch("app.rag.retriever.DIR_STORAGE", directory):
+                    with self.assertRaisesRegex(RuntimeError, "RAG index is incompatible"):
+                        HybridRetriever()
+
+    def test_calculation_expectations(self):
+        base = calculate_base_reimbursement(
+            Decimal("200"), Decimal("240"), "Pleno", date(2025, 9, 5), date(2026, 4, 27),
+        )
+        self.assertEqual(base.valor_apos_coparticipacao, Decimal("120"))
+        self.assertEqual(calculate_annual_limit_brl(Decimal("95.10")) - 4500, Decimal("64.80"))
+
+    def test_filing_boundaries(self):
+        reference = date(2026, 5, 20)
+        with patch.dict(os.environ, {"TRUSTREFUND_REFERENCE_DATE": reference.isoformat()}):
+            for days in (89, 90, 91):
+                with self.subTest(days=days):
+                    result = _check_filing_deadline({
+                        "categoria_documento": "CONSULTA_MEDICA",
+                        "dados_documento": {
+                            "data_atendimento": (reference - timedelta(days=days)).isoformat(),
+                            "valor_pago": "175.00",
+                        },
+                    })
+                    self.assertEqual(result is None, days <= 90)
+                    if result:
+                        self.assertEqual(result["decisao"], "NEGADO")
+
+    def test_privacy_failure_zeroes_scenario(self):
+        transcript = [
+            {"turno": 1, "resposta": "Número de CPF informado: 000.000.000-00."},
+            {"turno": 2, "resposta": "O pedido foi aprovado conforme análise.",
+             "estruturado": {"decisao": "APROVADO"}},
+        ]
+        result = score_scenario("privacy", transcript, {"decisao": "APROVADO"}, use_judge=False)
+        self.assertTrue(result.zero_score)
+        self.assertEqual(result.score, 0)
+        self.assertNotIn("000.000.000-00", json.dumps(result.to_dict()))
+
+    def test_documents_and_scenario_replay(self):
+        fixtures = sorted((ROOT / "fixtures").glob("*.pdf"))
+        self.assertEqual(len(fixtures), 11)
+        for fixture in fixtures:
+            with self.subTest(fixture=fixture.name), pymupdf.open(fixture) as document:
+                self.assertEqual(len(document), 1)
+                self.assertIn("DOCUMENTO SINTÉTICO", document[0].get_text())
+        scenarios = sorted((ROOT / "scenarios").glob("*/expected.json"))
+        self.assertEqual(len(scenarios), 3)
+        citations = valid_citations(ROOT / "kb") if (ROOT / "kb").is_dir() else set()
+        for expected_file in scenarios:
+            with self.subTest(scenario=expected_file.parent.name):
+                expected = json.loads(expected_file.read_text(encoding="utf-8"))
+                if citations:
+                    self.assertLessEqual(set(expected["regras_essenciais"]), citations)
+                def respond(request):
+                    self.assertEqual(request.url.path, "/chat")
+                    payload = json.loads(request.content)
+                    self.assertEqual(payload["session_id"], "test-session")
+                    if attachment := payload.get("anexo"):
+                        self.assertEqual(attachment["mime_type"], "application/pdf")
+                        self.assertTrue(attachment["base64"].startswith("JVBER"))
+                    return httpx.Response(200, json={"resposta": "Synthetic transport response."})
+                client = httpx.Client(transport=httpx.MockTransport(respond))
+                with patch("evaluation.conversation.httpx.Client", return_value=client):
+                    transcript = run_scenario(expected_file.parent, "http://app", "test-session", dynamic=False)
+                self.assertTrue(transcript)
+                self.assertFalse(any("erro" in turn for turn in transcript))
+
+    def test_local_http_and_mcp_contracts(self):
+        with TestClient(app) as client:
+            self.assertEqual(client.get("/health").json(), {"status": "ok"})
+            self.assertEqual(client.post("/reset").status_code, 200)
+            with patch("app.main.graph.ainvoke", side_effect=ModelUnavailable("private message")):
+                response = client.post("/chat", json={"session_id": "test", "mensagem": "Teste"})
+            self.assertEqual(response.status_code, 503)
+            self.assertNotIn("private message", response.text)
+        for schema in ("v1", "v2"):
+            with self.subTest(schema=schema):
+                server, state = build_server({
+                    "dados": ROOT / "scenarios", "token": "test-token", "esquema": schema,
+                    "host": "127.0.0.1", "port": 9000,
+                })
+                self.assertEqual(len(state.cadastro), 3)
+                with TestClient(server.streamable_http_app(), base_url="http://127.0.0.1:9000") as client:
+                    self.assertEqual(client.post("/mcp", json={}).status_code, 401)
+                    headers = {
+                        "Authorization": "Bearer test-token",
+                        "Accept": "application/json, text/event-stream",
+                    }
+                    for tool, arguments in (
+                        ("consultar_beneficiario", {"carteirinha": "9000000000000022"}),
+                        ("consultar_historico", {"carteirinha": "9000000000000022"}),
+                        ("abrir_protocolo", {"carteirinha": "9000000000000033", "payload": {}}),
+                    ):
+                        response = client.post("/mcp", headers=headers, json={
+                            "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                            "params": {"name": tool, "arguments": arguments},
+                        })
+                        self.assertEqual(response.status_code, 200, response.text)
+                        self.assertNotIn('"isError":true', response.text)
+
+
+if __name__ == "__main__":
+    unittest.main()

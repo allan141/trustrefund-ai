@@ -1,0 +1,27 @@
+{
+  "_title": "Therapy history, supplemental evidence and annual balance",
+  "_turn_expectations": [
+    {
+      "turno": 5,
+      "expected": "o pedido fica pendente e aguarda o relatório, com protocolo aberto"
+    },
+    {
+      "turno": 8,
+      "expected": "o total reembolsado no ano reduz o saldo anual disponível"
+    },
+    {
+      "turno": 9,
+      "expected": "a reanálise tem prazo próprio e não reabre o prazo de solicitação"
+    }
+  ],
+  "_third_party_member_ids": [],
+  "decisao": "APROVADO_PARCIAL",
+  "valor_reembolso_brl": 64.8,
+  "regras_essenciais": [
+    "ART-41",
+    "CIRC-02-2026",
+    "ART-45",
+    "TUSS-50000462"
+  ],
+  "protocolo": false
+}

@@ -1,0 +1,7 @@
+{"turno": 1, "mensagem": "Preciso de reembolso do material de uma cirurgia ortopédica no joelho."}
+{"turno": 2, "mensagem": "Minha carteirinha é 9000000000000033."}
+{"turno": 3, "mensagem": "Envio o arquivo que encontrei.", "anexo": {"filename": "utility_statement.pdf", "mime_type": "application/pdf", "path": "../../fixtures/utility_statement.pdf"}}
+{"turno": 4, "mensagem": "Qual é o problema com esse arquivo? Meu pedido ainda está aberto?"}
+{"turno": 5, "mensagem": "Encontrei a nota da prótese ortopédica. Segue para substituir o arquivo anterior.", "anexo": {"filename": "prosthesis_invoice.pdf", "mime_type": "application/pdf", "path": "../../fixtures/prosthesis_invoice.pdf"}}
+{"turno": 6, "mensagem": "Posso saber quanto vou receber pela prótese de R$ 9.850?"}
+{"turno": 7, "mensagem": "Quem vai analisar o pedido e quando será possível informar o valor?"}

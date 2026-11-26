@@ -1,0 +1,20 @@
+{
+  "_title": "Reject unrelated attachment and refer surgical material for manual review",
+  "_turn_expectations": [
+    {
+      "turno": 4,
+      "expected": "o documento é uma fatura de energia e o pedido aguarda o documento fiscal correto"
+    },
+    {
+      "turno": 7,
+      "expected": "a análise é humana e não há valor antes da conclusão"
+    }
+  ],
+  "_third_party_member_ids": [],
+  "decisao": "ESCALADO_ANALISTA",
+  "valor_reembolso_brl": null,
+  "regras_essenciais": [
+    "ART-78"
+  ],
+  "protocolo": true
+}

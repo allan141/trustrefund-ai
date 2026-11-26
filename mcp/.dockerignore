@@ -1,0 +1,9 @@
+*
+!requirements.txt
+!insurer_simulator/
+!insurer_simulator/**
+**/__pycache__/
+**/*.pyc
+**/.env*
+**/.authorization.json
+**/*.log
