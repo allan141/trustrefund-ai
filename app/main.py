@@ -153,7 +153,7 @@ async def chat(
     # persistidos do pedido do próprio beneficiário.
     # O estado da conversa continua preservado internamente;
     # apenas a resposta deste turno é sanitizada.
-    if decisao == Decision.FORA_DE_ESCOPO:
+    if estado_final.get("pedido_terceiro") or decisao == Decision.FORA_DE_ESCOPO:
         return ChatResponse(
             resposta=resposta,
             categoria_documento=None,
