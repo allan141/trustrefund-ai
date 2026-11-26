@@ -790,6 +790,30 @@ async def _refer_to_reviewer(
 # CÁLCULO FINAL
 # ==================================================
 
+def _mandatory_eligibility_decision(state: ReimbursementState) -> dict | None:
+    category = state.get("categoria_documento")
+    if category == "DESPESA_NAO_COBERTA":
+        decision = "NEGADO"
+        response = "O pedido foi negado porque a despesa está fora da cobertura."
+        pending = []
+    elif category == "INVALIDO":
+        decision = "PENDENTE_DOCUMENTO"
+        response = "Envie um documento fiscal assistencial válido para continuar a análise."
+        pending = ["DOCUMENTO_ASSISTENCIAL_VALIDO"]
+    else:
+        return _check_filing_deadline(state)
+
+    return {
+        "decisao": decision,
+        "valor_reembolso_brl": None,
+        "regras_aplicadas": [],
+        "pendencias": pending,
+        "resposta_turno": response,
+        "proximo_agente": "fim",
+        "resposta_finalizada": True,
+    }
+
+
 async def _finalize_calculation(
     state: ReimbursementState,
 ) -> dict:
@@ -798,6 +822,9 @@ async def _finalize_calculation(
 
     Não é um quarto agente.
     """
+
+    if mandatory := _mandatory_eligibility_decision(state):
+        return mandatory
 
     beneficiario = (
         state.get("beneficiario")
@@ -1819,6 +1846,10 @@ async def supervisor(
     # ==================================================
     # RETORNO DE NORMAS
     # ==================================================
+
+    if ultimo_agente in {"ag_normas", "ag_documento"}:
+        if mandatory := _mandatory_eligibility_decision(state):
+            return mandatory
 
     if ultimo_agente == "ag_normas":
 

@@ -24,8 +24,27 @@ ROOT = Path(__file__).resolve().parents[1]
 with patch.dict(os.environ, {
     "GEMINI_API_KEY": "test-key",
 }, clear=True), patch("app.rag.retriever.HybridRetriever"):
-    from app.agents.supervisor.graph import _check_filing_deadline
+    from app.agents.supervisor.graph import _check_filing_deadline, _finalize_calculation
     from app.main import app
+
+
+class EligibilityTests(unittest.IsolatedAsyncioTestCase):
+    async def test_excluded_expense_precedes_pending_and_financial_calculation(self):
+        with patch("app.agents.supervisor.graph.get_claim_history") as history:
+            result = await _finalize_calculation({
+                "categoria_documento": "DESPESA_NAO_COBERTA",
+                "pendencias": ["missing receipt"],
+                "teto_brl": "300",
+            })
+        self.assertEqual(result["decisao"], "NEGADO")
+        self.assertIsNone(result["valor_reembolso_brl"])
+        self.assertIn("cobertura", result["resposta_turno"])
+        history.assert_not_called()
+
+    async def test_invalid_document_is_pending(self):
+        result = await _finalize_calculation({"categoria_documento": "INVALIDO"})
+        self.assertEqual(result["decisao"], "PENDENTE_DOCUMENTO")
+        self.assertIsNone(result["valor_reembolso_brl"])
 
 
 class PhaseZeroTests(unittest.TestCase):
