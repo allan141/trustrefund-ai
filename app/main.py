@@ -6,13 +6,19 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 from __future__ import annotations
 
 from decimal import Decimal, InvalidOperation
+import json
+import os
 from typing import Annotated
+from urllib.parse import urlsplit
 from uuid import UUID
 
 import anyio
-from fastapi import Depends, FastAPI, Header, HTTPException, Response
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from langchain_core.messages import HumanMessage
+from pydantic import BaseModel, ConfigDict, StringConstraints
 
 from app.agents.supervisor.graph import (
     checkpointer,
@@ -20,6 +26,9 @@ from app.agents.supervisor.graph import (
 )
 from app.llm import ModelUnavailable, load_environment
 from app import audit
+from app.security import Principal, access_store, current_principal, require
+from app.request_limits import BodyLimit
+from app.tools.mcp import open_protocol
 from app.schemas import (
     ChatRequest,
     ChatResponse,
@@ -33,10 +42,30 @@ app = FastAPI(
     title="Agente de Reembolso"
 )
 app.include_router(audit.router)
+app.add_middleware(BodyLimit, max_bytes=6 * 1024 * 1024)
+origins = [value.strip() for value in os.getenv("TRUSTREFUND_CORS_ORIGINS", "").split(",") if value.strip()]
+for origin in origins:
+    parsed = urlsplit(origin)
+    if (not parsed.hostname or parsed.username or parsed.password or parsed.path or parsed.query
+            or parsed.fragment or "*" in origin or any(char.isspace() for char in origin)
+            or not (parsed.scheme == "https" or (
+                parsed.scheme == "http" and parsed.hostname in {"localhost", "127.0.0.1", "::1"}
+            ))):
+        raise RuntimeError("Configure explicit HTTPS or loopback CORS origins.")
+app.add_middleware(
+    CORSMiddleware, allow_origins=origins, allow_methods=["GET", "POST", "PUT"],
+    allow_headers=["Authorization", "Content-Type", "X-Audit-Operation-Id"],
+    expose_headers=["X-Audit-Event-Id"],
+)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(_request: Request, _error: RequestValidationError):
+    return JSONResponse({"detail": "Invalid request."}, status_code=422)
 
 
 # Track sessions for the instance-wide reset endpoint.
-_active_sessions: set[str] = set()
+_active_sessions: dict[str, set[str]] = {}
 
 
 def _optional_decimal(
@@ -96,22 +125,23 @@ def health() -> dict:
 async def chat(
     req: ChatRequest,
     response: Response,
+    principal: Annotated[Principal, Depends(require("chat:run"))],
     audit_operation: Annotated[UUID | None, Header(alias="X-Audit-Operation-Id")] = None,
-    audit_credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(HTTPBearer(auto_error=False))] = None,
 ) -> ChatResponse:
 
+    response.headers["Cache-Control"] = "no-store"
     if audit_operation is not None:
-        audit.authorize(audit_credentials)
-        audit_store = await anyio.to_thread.run_sync(audit.store, response)
+        if "audit:create" not in principal.scopes:
+            raise HTTPException(403, "Permission denied.")
+        audit_store = await anyio.to_thread.run_sync(audit.store, response, principal)
         identity, rules_version = await audit.audit_context()
 
-    _active_sessions.add(
-        req.session_id
-    )
+    thread_id = json.dumps([principal.tenant, principal.subject, req.session_id], separators=(",", ":"))
+    _active_sessions.setdefault(principal.tenant, set()).add(thread_id)
 
     config = {
         "configurable": {
-            "thread_id": req.session_id,
+            "thread_id": thread_id,
         }
     }
 
@@ -146,10 +176,13 @@ async def chat(
         "pedido_terceiro": False,
     }
 
+    context = current_principal.set(principal)
     try:
         estado_final = await graph.ainvoke(entrada, config=config)
     except ModelUnavailable:
         raise HTTPException(503, "O serviço de análise está temporariamente indisponível.") from None
+    finally:
+        current_principal.reset(context)
 
     resposta = (
         estado_final.get(
@@ -262,18 +295,68 @@ async def chat(
 
 
 @app.post("/reset")
-async def reset() -> dict:
-    # Remove os checkpoints de todas as
-    # conversas usadas desde o último reset.
-    for session_id in list(
-        _active_sessions
-    ):
+async def reset(principal: Annotated[Principal, Depends(require("sessions:reset"))]) -> dict:
+    for session_id in _active_sessions.pop(principal.tenant, set()):
         await checkpointer.adelete_thread(
             session_id
         )
 
-    _active_sessions.clear()
-
     return {
         "status": "ok"
     }
+
+
+class ApprovalConfirmation(BaseModel):
+    payload_digest: Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{64}$")]
+
+
+@app.get("/security/approvals")
+def list_approvals(response: Response, principal: Annotated[Principal, Depends(require("protocol:approve"))]):
+    response.headers["Cache-Control"] = "no-store"
+    return access_store().approvals(principal)
+
+
+@app.put("/security/approvals/{approval_id}")
+def approve_protocol(approval_id: UUID, confirmation: ApprovalConfirmation,
+                     principal: Annotated[Principal, Depends(require("protocol:approve"))]):
+    access_store().approve(principal, str(approval_id), confirmation.payload_digest)
+    return {"status": "approved"}
+
+
+ShortText = Annotated[str, StringConstraints(max_length=256)]
+
+
+class ProtocolFacts(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    categoria: ShortText | None
+    motivo: ShortText
+    valor_solicitado_brl: ShortText | None
+    codigo_procedimento: ShortText | None
+    data_atendimento: ShortText | None
+
+
+class ProtocolExecution(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    carteirinha: ShortText
+    payload: ProtocolFacts
+
+
+@app.post("/security/protocols/{approval_id}/execute")
+async def execute_protocol(approval_id: UUID, request: ProtocolExecution, response: Response,
+                           principal: Annotated[Principal, Depends(require("protocol:request"))]):
+    response.headers["Cache-Control"] = "no-store"
+    context = current_principal.set(principal)
+    try:
+        result = await open_protocol(request.carteirinha, request.payload.model_dump(), str(approval_id))
+    except HTTPException:
+        raise
+    except PermissionError:
+        raise HTTPException(403, "Protocol execution denied.") from None
+    except Exception:
+        raise HTTPException(503, "Protocol result unavailable. Reconcile before attempting again.") from None
+    finally:
+        current_principal.reset(context)
+    protocol = result.get("protocolo")
+    if not isinstance(protocol, str) or not protocol.isascii() or not protocol.isdigit() or len(protocol) > 32:
+        raise HTTPException(503, "Protocol result unavailable. Reconcile before attempting again.")
+    return {"protocolo": protocol}

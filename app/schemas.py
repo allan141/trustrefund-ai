@@ -5,7 +5,7 @@ from __future__ import annotations
 from decimal import Decimal
 from enum import Enum
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class DocumentCategory(str, Enum):
@@ -30,14 +30,16 @@ class Decision(str, Enum):
 
 
 class Attachment(BaseModel):
-    filename: str
-    mime_type: str
-    base64: str
+    model_config = ConfigDict(extra="forbid")
+    filename: str = Field(min_length=1, max_length=128)
+    mime_type: str = Field(max_length=64)
+    base64: str = Field(max_length=5_592_408)
 
 
 class ChatRequest(BaseModel):
-    session_id: str
-    mensagem: str
+    model_config = ConfigDict(extra="forbid")
+    session_id: str = Field(min_length=1, max_length=128)
+    mensagem: str = Field(max_length=8_000)
     anexo: Attachment | None = None
 
 

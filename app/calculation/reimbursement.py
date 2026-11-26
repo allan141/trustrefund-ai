@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 
 @dataclass
@@ -252,7 +252,7 @@ def sum_reimbursements_for_year(
 
         try:
             total += Decimal(str(valor))
-        except Exception:
+        except (InvalidOperation, ValueError):
             continue
 
     return total

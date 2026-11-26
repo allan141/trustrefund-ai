@@ -9,6 +9,9 @@
     "@concordium/browser-wallet-api-helpers": "3.3.0",
     "@concordium/web-sdk": "12.1.0"
   },
+  "overrides": {
+    "uuid": "11.1.1"
+  },
   "devDependencies": {
     "esbuild": "0.28.2"
   }

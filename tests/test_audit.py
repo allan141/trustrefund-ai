@@ -9,10 +9,10 @@ from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 from app import audit
+from app.security import AccessStore
 
 
 IDENTITY = audit.TrustedIdentity(1532, audit.OWNER, "https://example.com/agent-card.json", "a" * 64)
-TOKEN = "synthetic-test-credential".ljust(32, "0")
 TX = "b" * 64
 
 
@@ -20,14 +20,21 @@ class AuditTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.db = audit.AuditStore(Path(self.temp.name) / "audit.sqlite3")
+        directory = Path(self.temp.name)
+        self.db = audit.AuditStore(directory / "tenant.sqlite3")
         app = FastAPI()
         app.include_router(audit.router)
-        app.dependency_overrides[audit.store] = lambda: self.db
-        self.client = TestClient(app, headers={"Authorization": f"Bearer {TOKEN}"})
+        access = AccessStore(directory / "access.sqlite3")
+        _, creator = access.issue("tenant", "creator", "operator", {"audit:create"}, 300)
+        _, reconciler = access.issue(
+            "tenant", "worker", "reconciler", {"audit:pending", "audit:anchor", "audit:verify"}, 300,
+        )
+        self.reconciler = {"Authorization": f"Bearer {reconciler}"}
+        self.client = TestClient(app, headers={"Authorization": f"Bearer {creator}"})
         self.addCleanup(self.client.close)
         env = patch.dict("os.environ", {
-            "TRUSTREFUND_AUDIT_TOKEN": TOKEN,
+            "TRUSTREFUND_SECURITY_DB": str(access.path),
+            "TRUSTREFUND_AUDIT_DIRECTORY": str(directory),
             "TRUSTREFUND_AUDIT_RULES_VERSION": "synthetic-v1",
             "TRUSTREFUND_AGENT_TOKEN_ID": "1532",
             "TRUSTREFUND_AGENT_OWNER": IDENTITY.owner,
@@ -82,28 +89,29 @@ class AuditTests(unittest.TestCase):
         record = self.event()
         path = f"/audit/v1/events/{record.event['event_id']}"
         with patch.object(audit, "check_trust", new=AsyncMock(return_value="verified")):
-            payload = self.client.get(f"{path}/unsigned").json()
+            payload = self.client.get(f"{path}/unsigned", headers=self.reconciler).json()
             self.assertEqual(payload["data_hex"], record.commitment)
             self.assertEqual(set(payload), {"data_hex", "network", "sender", "transaction_type"})
-            self.assertEqual(self.client.put(f"{path}/receipt", json={"transaction_hash": TX}).status_code, 200)
-            self.assertIn(record.event["event_id"], self.client.get("/audit/v1/pending").json())
+            self.assertEqual(self.client.put(f"{path}/receipt", json={"transaction_hash": TX},
+                                             headers=self.reconciler).status_code, 200)
+            self.assertIn(record.event["event_id"], self.client.get("/audit/v1/pending", headers=self.reconciler).json())
             with patch.object(audit, "read_receipt", side_effect=HTTPException(503)):
-                self.assertEqual(self.client.post(f"{path}/verify").status_code, 503)
+                self.assertEqual(self.client.post(f"{path}/verify", headers=self.reconciler).status_code, 503)
             with patch.object(audit, "read_receipt", return_value={"status": "received"}):
-                self.assertEqual(self.client.post(f"{path}/verify").json()["state"], "submitted")
+                self.assertEqual(self.client.post(f"{path}/verify", headers=self.reconciler).json()["state"], "submitted")
             finalized = {"status": "finalized", "sender": IDENTITY.owner, "hash": TX, "data": record.commitment}
             with patch.object(audit, "read_receipt", return_value=finalized):
-                self.assertEqual(self.client.post(f"{path}/verify").json()["state"], "confirmed")
-            self.assertEqual(self.client.get("/audit/v1/pending").json(), [])
+                self.assertEqual(self.client.post(f"{path}/verify", headers=self.reconciler).json()["state"], "confirmed")
+            self.assertEqual(self.client.get("/audit/v1/pending", headers=self.reconciler).json(), [])
 
     def test_finalized_wrong_signer_or_commitment(self):
         for field in ("sender", "data"):
             record = self.event()
             tx = (field[0] if field == "data" else "e") * 64
             path = f"/audit/v1/events/{record.event['event_id']}"
-            self.client.put(f"{path}/receipt", json={"transaction_hash": tx})
+            self.client.put(f"{path}/receipt", json={"transaction_hash": tx}, headers=self.reconciler)
             finalized = {"status": "finalized", "sender": IDENTITY.owner, "hash": tx,
                          "data": record.commitment} | {field: "wrong"}
             with patch.object(audit, "check_trust", new=AsyncMock(return_value="verified")):
                 with patch.object(audit, "read_receipt", return_value=finalized):
-                    self.assertEqual(self.client.post(f"{path}/verify").json()["state"], "rejected")
+                    self.assertEqual(self.client.post(f"{path}/verify", headers=self.reconciler).json()["state"], "rejected")

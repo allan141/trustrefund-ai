@@ -21,5 +21,6 @@ venv/
 /audit-chain/node_modules/
 /audit-chain/dist/
 /audit-local/
+/security-local/
 PHASE_*_REPORT.md
 docs/PHASE_*_NEXT_STEPS.md

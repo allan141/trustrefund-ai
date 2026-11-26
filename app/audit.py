@@ -18,11 +18,11 @@ from uuid import UUID, uuid4
 
 import anyio
 from fastapi import APIRouter, Depends, HTTPException, Response
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from typing_extensions import TypedDict
 
 from app.schemas import Decision
+from app.security import Principal, require
 from app.tools.agent_trust import TrustedIdentity, check_trust
 
 DOMAIN = b"TrustRefund AI audit commitment v1\0"
@@ -77,6 +77,12 @@ class AuditRecord(BaseModel):
 
 class ReceiptRequest(BaseModel):
     transaction_hash: HexDigest
+
+
+class AuditProofStatus(BaseModel):
+    commitment: HexDigest
+    state: Literal["awaiting_signature", "submitted", "confirmed", "rejected"]
+    transaction_hash: HexDigest | None
 
 
 class UnsignedAnchor(BaseModel):
@@ -205,18 +211,18 @@ async def verify_identity(identity: TrustedIdentity) -> None:
         raise HTTPException(503 if status == "unavailable" else 409, f"Audit identity check failed ({status}).")
 
 
-def authorize(credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(HTTPBearer(auto_error=False))]):
-    expected = os.getenv("TRUSTREFUND_AUDIT_TOKEN", "").encode()
-    if len(expected) < 32 or credentials is None or not hmac.compare_digest(expected, credentials.credentials.encode()):
-        raise HTTPException(401, "Audit authorization required.", headers={"WWW-Authenticate": "Bearer"})
-
-
-def store(response: Response) -> AuditStore:
+def store(response: Response, principal: Principal) -> AuditStore:
     response.headers["Cache-Control"] = "no-store"
-    path = os.getenv("TRUSTREFUND_AUDIT_DB")
-    if not path:
+    directory = os.getenv("TRUSTREFUND_AUDIT_DIRECTORY")
+    if not directory:
         raise HTTPException(503, "Audit storage is unavailable.")
-    return AuditStore(Path(path))
+    return AuditStore(Path(directory) / f"{principal.tenant}.sqlite3")
+
+
+def tenant_storage(scope: str):
+    def dependency(response: Response, principal: Principal = Depends(require(scope))):
+        return store(response, principal)
+    return dependency
 
 
 async def audit_context() -> tuple[TrustedIdentity, str]:
@@ -228,25 +234,25 @@ async def audit_context() -> tuple[TrustedIdentity, str]:
     return identity, rules
 
 
-router = APIRouter(prefix="/audit/v1", tags=["audit"], dependencies=[Depends(authorize)])
-Storage = Annotated[AuditStore, Depends(store)]
+router = APIRouter(prefix="/audit/v1", tags=["audit"])
 
 
 @router.post("/events", response_model=AuditRecord)
-async def create_event(request: AuditRequest, db: Storage):
+async def create_event(request: AuditRequest, db: Annotated[AuditStore, Depends(tenant_storage("audit:create"))]):
     identity, rules = await audit_context()
     return await anyio.to_thread.run_sync(db.create, request, identity, rules)
 
 
 @router.get("/pending", response_model=list[UUID])
-def pending(db: Storage, limit: int = 100, after: UUID | None = None):
+def pending(db: Annotated[AuditStore, Depends(tenant_storage("audit:pending"))],
+            limit: int = 100, after: UUID | None = None):
     if not 1 <= limit <= 1000:
         raise HTTPException(422, "Limit must be between 1 and 1000.")
     return db.pending(limit, after)
 
 
 @router.get("/events/{event_id}", response_model=AuditRecord)
-def get_event(event_id: UUID, db: Storage):
+def get_event(event_id: UUID, db: Annotated[AuditStore, Depends(tenant_storage("audit:read"))]):
     return db.get(event_id)
 
 
@@ -256,7 +262,7 @@ def verify_opening(record: AuditRecord) -> None:
 
 
 @router.get("/events/{event_id}/unsigned", response_model=UnsignedAnchor)
-async def unsigned(event_id: UUID, db: Storage):
+async def unsigned(event_id: UUID, db: Annotated[AuditStore, Depends(tenant_storage("audit:anchor"))]):
     record = await anyio.to_thread.run_sync(db.get, event_id)
     verify_opening(record)
     identity = deployed_identity()
@@ -271,8 +277,9 @@ async def unsigned(event_id: UUID, db: Storage):
     return UnsignedAnchor(sender=identity.owner, data_hex=record.commitment)
 
 
-@router.put("/events/{event_id}/receipt", response_model=AuditRecord)
-def attach_receipt(event_id: UUID, receipt: ReceiptRequest, db: Storage):
+@router.put("/events/{event_id}/receipt", response_model=AuditProofStatus)
+def attach_receipt(event_id: UUID, receipt: ReceiptRequest,
+                   db: Annotated[AuditStore, Depends(tenant_storage("audit:anchor"))]):
     return db.attach(event_id, receipt.transaction_hash)
 
 
@@ -286,8 +293,8 @@ async def read_receipt(tx_hash: str) -> dict:
         raise HTTPException(503, "Testnet receipt lookup is unavailable.") from None
 
 
-@router.post("/events/{event_id}/verify", response_model=AuditRecord)
-async def verify(event_id: UUID, db: Storage):
+@router.post("/events/{event_id}/verify", response_model=AuditProofStatus)
+async def verify(event_id: UUID, db: Annotated[AuditStore, Depends(tenant_storage("audit:verify"))]):
     record = await anyio.to_thread.run_sync(db.get, event_id)
     verify_opening(record)
     if not record.transaction_hash or record.state == "rejected":

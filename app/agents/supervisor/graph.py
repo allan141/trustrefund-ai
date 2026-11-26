@@ -23,6 +23,7 @@ from app.calculation.reimbursement import (
     determine_decision,
 )
 from app.tools.mcp import (
+    ProtocolApprovalRequired,
     open_protocol,
     get_claim_history,
 )
@@ -695,6 +696,16 @@ async def _refer_to_reviewer(
             payload=payload,
         )
 
+    except ProtocolApprovalRequired as approval:
+        return {
+            "decisao": "ESCALADO_ANALISTA",
+            "valor_reembolso_brl": None,
+            "protocolo": None,
+            "pendencias": [f"Aprovação humana: {approval.approval_id}"],
+            "resposta_turno": "O registro do protocolo exige aprovação de um analista.",
+            "proximo_agente": "fim",
+            "resposta_finalizada": True,
+        }
     except Exception as exc:
         logging.getLogger(__name__).warning("Operation failed (%s)", type(exc).__name__)
 

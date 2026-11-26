@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import os
 from typing import Any
 
@@ -9,6 +10,16 @@ import httpx
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 from app.tools.agent_trust import require_protocol_identity
+from app.security import access_store, insurer_principal
+
+READ_TOOLS = {"consultar_beneficiario", "consultar_historico"}
+
+
+class ProtocolApprovalRequired(PermissionError):
+    def __init__(self, approval_id: str, digest: str):
+        super().__init__("Human approval required.")
+        self.approval_id = approval_id
+        self.digest = digest
 
 
 def _config() -> tuple[str, str]:
@@ -27,7 +38,19 @@ def _config() -> tuple[str, str]:
 async def _call_tool(
     nome: str,
     argumentos: dict[str, Any],
+    approval_id: str | None = None,
 ) -> dict[str, Any]:
+    if nome in READ_TOOLS:
+        insurer_principal("insurer:read", argumentos["carteirinha"])
+    elif nome == "abrir_protocolo":
+        principal = insurer_principal("protocol:request", argumentos["carteirinha"])
+        await require_protocol_identity()
+        digest = hashlib.sha256(json.dumps(argumentos, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        if approval_id is None:
+            raise ProtocolApprovalRequired(access_store().request_approval(principal, digest), digest)
+        access_store().consume_approval(principal, approval_id, digest)
+    else:
+        raise PermissionError("Insurer tool is not allowlisted.")
     url, token = _config()
 
     headers = {
@@ -54,7 +77,7 @@ async def _call_tool(
 
     if resultado.isError:
         raise RuntimeError(
-            f"Erro ao chamar MCP tool {nome}: {resultado.content}"
+            f"Insurer tool {nome} failed."
         )
 
     # Se o MCP retornar conteúdo estruturado, preferimos ele.
@@ -70,7 +93,7 @@ async def _call_tool(
 
     if texto is None:
         raise RuntimeError(
-            f"Resposta inesperada do MCP em {nome}: {resultado.content}"
+            f"Unexpected response from insurer tool {nome}."
         )
 
     return json.loads(texto)
@@ -101,12 +124,13 @@ async def get_claim_history(
 async def open_protocol(
     carteirinha: str,
     payload: dict[str, Any],
+    approval_id: str | None = None,
 ) -> dict[str, Any]:
-    await require_protocol_identity()
     return await _call_tool(
         "abrir_protocolo",
         {
             "carteirinha": carteirinha,
             "payload": payload,
         },
+        approval_id=approval_id,
     )

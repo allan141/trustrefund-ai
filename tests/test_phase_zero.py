@@ -146,37 +146,49 @@ class PhaseZeroTests(unittest.TestCase):
                 self.assertFalse(any("erro" in turn for turn in transcript))
 
     def test_local_http_and_mcp_contracts(self):
-        with TestClient(app) as client:
+        from app.security import AccessStore
+        with TemporaryDirectory() as directory:
+            self._verify_secured_http_contract(AccessStore(Path(directory) / "access.sqlite3"))
+        for schema in ("v1", "v2"):
+            self._verify_mcp_contract(schema)
+
+    def _verify_secured_http_contract(self, access):
+        _, administrator = access.issue("demo", "admin", "administrator", {"sessions:reset"}, 60)
+        _, operator = access.issue("demo", "operator", "operator", {"chat:run"}, 60)
+        with patch.dict(os.environ, {"TRUSTREFUND_SECURITY_DB": str(access.path)}), TestClient(app) as client:
             self.assertEqual(client.get("/health").json(), {"status": "ok"})
-            self.assertEqual(client.post("/reset").status_code, 200)
+            self.assertEqual(client.post("/reset").status_code, 401)
+            self.assertEqual(client.post("/reset", headers={"Authorization": f"Bearer {administrator}"}).status_code, 200)
             with patch("app.main.graph.ainvoke", side_effect=ModelUnavailable("private message")):
-                response = client.post("/chat", json={"session_id": "test", "mensagem": "Teste"})
+                response = client.post("/chat", json={"session_id": "test", "mensagem": "Teste"},
+                                       headers={"Authorization": f"Bearer {operator}"})
             self.assertEqual(response.status_code, 503)
             self.assertNotIn("private message", response.text)
-        for schema in ("v1", "v2"):
-            with self.subTest(schema=schema):
-                server, state = build_server({
-                    "dados": ROOT / "scenarios", "token": "test-token", "esquema": schema,
-                    "host": "127.0.0.1", "port": 9000,
-                })
-                self.assertEqual(len(state.cadastro), 3)
-                with TestClient(server.streamable_http_app(), base_url="http://127.0.0.1:9000") as client:
-                    self.assertEqual(client.post("/mcp", json={}).status_code, 401)
-                    headers = {
-                        "Authorization": "Bearer test-token",
-                        "Accept": "application/json, text/event-stream",
-                    }
-                    for tool, arguments in (
-                        ("consultar_beneficiario", {"carteirinha": "9000000000000022"}),
-                        ("consultar_historico", {"carteirinha": "9000000000000022"}),
-                        ("abrir_protocolo", {"carteirinha": "9000000000000033", "payload": {}}),
-                    ):
-                        response = client.post("/mcp", headers=headers, json={
-                            "jsonrpc": "2.0", "id": 1, "method": "tools/call",
-                            "params": {"name": tool, "arguments": arguments},
-                        })
-                        self.assertEqual(response.status_code, 200, response.text)
-                        self.assertNotIn('"isError":true', response.text)
+
+    def _verify_mcp_contract(self, schema):
+        with self.subTest(schema=schema):
+            server, state = build_server({
+                "dados": ROOT / "scenarios", "token": "test-token", "esquema": schema,
+                "host": "127.0.0.1", "port": 9000,
+            })
+            self.assertEqual(len(state.cadastro), 3)
+            with TestClient(server.streamable_http_app(), base_url="http://127.0.0.1:9000") as client:
+                self.assertEqual(client.post("/mcp", json={}).status_code, 401)
+                headers = {
+                    "Authorization": "Bearer test-token",
+                    "Accept": "application/json, text/event-stream",
+                }
+                for tool, arguments in (
+                    ("consultar_beneficiario", {"carteirinha": "9000000000000022"}),
+                    ("consultar_historico", {"carteirinha": "9000000000000022"}),
+                    ("abrir_protocolo", {"carteirinha": "9000000000000033", "payload": {}}),
+                ):
+                    response = client.post("/mcp", headers=headers, json={
+                        "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                        "params": {"name": tool, "arguments": arguments},
+                    })
+                    self.assertEqual(response.status_code, 200, response.text)
+                    self.assertNotIn('"isError":true', response.text)
 
 
 if __name__ == "__main__":

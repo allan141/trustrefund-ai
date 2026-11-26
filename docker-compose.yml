@@ -1,10 +1,8 @@
 services:
   mcp:
     build: ./mcp
-    ports:
-      - "127.0.0.1:9000:9000"
     environment:
-      MCP_OPERADORA_TOKEN: ${MCP_OPERADORA_TOKEN:-local-simulator}
+      MCP_OPERADORA_TOKEN: ${MCP_OPERADORA_TOKEN:-}
       MCP_OPERADORA_DADOS: /data
     volumes:
       - ./scenarios:/data:ro
@@ -20,8 +18,12 @@ services:
         required: false
     environment:
       MCP_OPERADORA_URL: http://mcp:9000/mcp
-      MCP_OPERADORA_TOKEN: ${MCP_OPERADORA_TOKEN:-local-simulator}
+      MCP_OPERADORA_TOKEN: ${MCP_OPERADORA_TOKEN:-}
+      TRUSTREFUND_SECURITY_DB: /srv/security-local/access.sqlite3
+      TRUSTREFUND_AUDIT_DIRECTORY: /srv/audit-local/tenants
       TRUSTREFUND_REFERENCE_DATE: ${TRUSTREFUND_REFERENCE_DATE:-}
     volumes:
       - ${TRUSTREFUND_KNOWLEDGE_DIRECTORY:-./kb}:/srv/kb:ro
       - ${TRUSTREFUND_INDEX_DIRECTORY:-./storage}:/srv/storage:ro
+      - ./security-local:/srv/security-local
+      - ./audit-local:/srv/audit-local

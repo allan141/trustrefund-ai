@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 from pathlib import Path
 from time import perf_counter
 
@@ -70,7 +71,9 @@ def run_scenario(scenario_directory: Path, url: str, session_id: str,
                         "anexo": t.get("anexo", {}).get("filename")}
             try:
                 started = perf_counter()
-                r = client.post(f"{url}/chat", json=body)
+                token = os.getenv("TRUSTREFUND_EVALUATION_TOKEN")
+                headers = {"Authorization": f"Bearer {token}"} if token else {}
+                r = client.post(f"{url}/chat", json=body, headers=headers)
                 record["chat_latency_seconds"] = perf_counter() - started
                 r.raise_for_status()
                 payload = r.json()

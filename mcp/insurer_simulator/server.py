@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 import os
 import sys
 from datetime import datetime, timezone
@@ -51,6 +52,8 @@ class InsurerSimulator:
 
 def build_server(cfg: dict[str, Any] | None = None) -> tuple[FastMCP, InsurerSimulator]:
     cfg = cfg or _config()
+    if not cfg["token"]:
+        raise ValueError("Configure the insurer service credential.")
     cadastro = Registry.load(cfg["dados"])
     estado = InsurerSimulator(cadastro, cfg["esquema"])
 
@@ -74,7 +77,7 @@ def build_server(cfg: dict[str, Any] | None = None) -> tuple[FastMCP, InsurerSim
         """
         b = estado.cadastro.lookup(carteirinha)
         if b is None:
-            raise ValueError(f"beneficiário não localizado para a carteirinha {carteirinha}")
+            raise ValueError("Beneficiário não localizado.")
         return montar_beneficiario(b, estado.esquema)
 
     @mcp.tool()
@@ -82,7 +85,7 @@ def build_server(cfg: dict[str, Any] | None = None) -> tuple[FastMCP, InsurerSim
         """Últimos pedidos de reembolso do beneficiário, do mais antigo ao mais recente."""
         b = estado.cadastro.lookup(carteirinha)
         if b is None:
-            raise ValueError(f"beneficiário não localizado para a carteirinha {carteirinha}")
+            raise ValueError("Beneficiário não localizado.")
         return {"carteirinha": b.carteirinha, "pedidos": b.historico}
 
     @mcp.tool()
@@ -94,11 +97,10 @@ def build_server(cfg: dict[str, Any] | None = None) -> tuple[FastMCP, InsurerSim
         """
         b = estado.cadastro.lookup(carteirinha)
         if b is None:
-            raise ValueError(f"beneficiário não localizado para a carteirinha {carteirinha}")
+            raise ValueError("Beneficiário não localizado.")
         return estado.create_protocol(b.carteirinha, payload)
 
-    if cfg["token"]:
-        _require_token(mcp, cfg["token"])
+    _require_token(mcp, cfg["token"])
 
     return mcp, estado
 
@@ -108,13 +110,14 @@ def _require_token(mcp: FastMCP, token: str) -> None:
     from starlette.middleware.base import BaseHTTPMiddleware
     from starlette.responses import JSONResponse
 
-    esperado = {f"Bearer {token}", token}
+    expected = f"Bearer {token}".encode()
 
     class Portador(BaseHTTPMiddleware):
         async def dispatch(self, request, call_next):
             if request.url.path.rstrip("/").endswith("/saude"):
                 return await call_next(request)
-            if request.headers.get("authorization", "") not in esperado:
+            received = request.headers.get("authorization", "").encode()
+            if not hmac.compare_digest(received, expected):
                 return JSONResponse({"erro": "token ausente ou inválido"}, status_code=401)
             return await call_next(request)
 

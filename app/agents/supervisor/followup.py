@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
@@ -97,6 +98,6 @@ def answer_closed_claim(message: str, state: dict, policy_lookup) -> dict:
                 if match:
                     reply = f"A política recuperada informa: “{match.group().strip()}”."
                     break
-        except Exception:
-            pass
+        except Exception as error:
+            logging.getLogger(__name__).warning("Policy lookup failed (%s)", type(error).__name__)
     return result | {"resposta_turno": reply}
