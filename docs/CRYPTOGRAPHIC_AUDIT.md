@@ -16,7 +16,7 @@ Confirmation recomputes the digest, checks the pinned active identity and Agent 
 
 ## Persistence and access
 
-Set a high-entropy `TRUSTREFUND_AUDIT_TOKEN`, `TRUSTREFUND_AUDIT_DB` and `TRUSTREFUND_AUDIT_RULES_VERSION` alongside the existing identity pins. Give the private database directory and its backups restrictive filesystem permissions. Use TLS outside loopback and scope the service to trusted operators. This bearer token grants access to the entire audit store. The API sends `Cache-Control: no-store` for authorized storage responses. Do not log credentials or audit openings.
+Set `TRUSTREFUND_AUDIT_DIRECTORY` and `TRUSTREFUND_AUDIT_RULES_VERSION` alongside the existing identity pins. Issue individual scoped credentials using the [security architecture](SECURITY_ARCHITECTURE.md). Give private tenant databases and backups restrictive filesystem permissions. Use TLS outside loopback. The API sends `Cache-Control: no-store` for authorized storage responses. Do not log credentials or audit openings.
 
 An authenticated chat caller can send `X-Audit-Operation-Id` with a UUID to request auditing of the decision returned by `/chat`. Reuse that UUID for retries of the same decision. The response exposes the durable ID through `X-Audit-Event-Id`. The synthetic demo also uses the protected direct event ingestion endpoint. Keep actual medical records, session IDs, conversation text and monetary amounts out of this integration.
 
@@ -44,7 +44,7 @@ The public commitment is `7e5399b19d3c44985a88cfe1b0869f1197f3a9a564af76c41d3598
 ### Reproduce the demonstration
 
 1. Install the Python requirements and run `npm ci` and `npm run build` in `audit-chain/`. Use Node.js 22 or later for the SDK. Run the Python API locally with the repository's verified Testnet identity pins and the audit environment variables above. The Python Docker image does not include the Node adapter. Run this demonstration from the host.
-2. Run `python -m app.tools.audit_demo --operation-id <new-uuid>` from the project root with the same bearer token in the environment. It stores synthetic policy references and exports only the unsigned handoff to the ignored `audit-local/` directory.
+2. Run `python -m app.tools.audit_demo --operation-id <new-uuid>` with separate `TRUSTREFUND_OPERATOR_TOKEN` and `TRUSTREFUND_RECONCILER_TOKEN` client credentials issued for the same tenant. It stores synthetic policy references and exports only the unsigned handoff to the ignored `audit-local/` directory.
 3. Serve `audit-chain/` on loopback with `python -m http.server 8767 --bind 127.0.0.1 --directory audit-chain`, open `http://127.0.0.1:8767/`, and load the unsigned handoff. Connect the registered owner, choose to review the 32-byte `RegisterData` payload and confirm the fee in the Testnet wallet. Signing and broadcast require the owner.
 4. Attach the returned hash using the receipt endpoint, then call verify until finalized. Inspect the receipt independently using the Testnet explorer. Recompute the commitment offline with the event and opening if authorized to receive them.
 
