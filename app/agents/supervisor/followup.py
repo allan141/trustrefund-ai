@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Literal
 
@@ -46,7 +46,10 @@ def answer_closed_claim(message: str, state: dict, policy_lookup) -> dict:
     try:
         service_date = date.fromisoformat(str(document.get("data_atendimento", "")))
     except ValueError:
-        service_date = None
+        try:
+            service_date = datetime.strptime(str(document.get("data_atendimento", "")), "%d/%m/%Y").date()
+        except ValueError:
+            service_date = None
 
     result = {"proximo_agente": "fim", "resposta_finalizada": True}
     reply = "Posso esclarecer o pedido já analisado. Qual informação você procura?"

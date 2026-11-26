@@ -35,6 +35,7 @@ class FollowupTests(unittest.TestCase):
         self.assertIn("reformul", result["resposta_turno"])
 
     def test_explicit_receipt_date_survives_an_unsupported_model_classification(self):
+        self.state["dados_documento"]["data_atendimento"] = "27/04/2026"
         with patch("app.agents.supervisor.followup.plan_followup", return_value=FollowupPlan(intent="unsupported")):
             result = answer_closed_claim("Pode confirmar a data no recibo?", self.state, None)
         self.assertIn("27/04/2026", result["resposta_turno"])
