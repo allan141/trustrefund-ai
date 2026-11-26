@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Phase 04
+
+- Separate closed-claim follow-up interpretation from factual response rendering.
+- Build versioned Agent Card artifacts and validate exact hosted bytes for unsigned Testnet registration.
+- Require a pinned, active Testnet identity for automatic insurer protocol creation.
+
 ### Phase 03
 
 - Keep internal phase reports and plans out of new commits.

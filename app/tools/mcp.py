@@ -8,6 +8,7 @@ import httpx
 
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
+from app.tools.agent_trust import require_protocol_identity
 
 
 def _config() -> tuple[str, str]:
@@ -101,6 +102,7 @@ async def open_protocol(
     carteirinha: str,
     payload: dict[str, Any],
 ) -> dict[str, Any]:
+    await require_protocol_identity()
     return await _call_tool(
         "abrir_protocolo",
         {

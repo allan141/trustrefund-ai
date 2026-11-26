@@ -48,6 +48,8 @@ See the [MCP simulator configuration](mcp/README.md) for direct operation.
 
 ## Local checks
 
+See the [Testnet identity workflow](docs/CONCORDIUM_IDENTITY.md) for versioned Agent Cards, unsigned registration, external wallet approval and deployment trust pins.
+
 Run `python -m app.tools.concordium_registry` to check the official read-only Testnet registry, its pinned CIS-8004 contract, and public lookup behavior. The smoke test uses a public token as a connectivity check. It does not establish a TrustRefund AI registration.
 
 With the application dependencies installed, add `mcp/` to `PYTHONPATH` and run `python -m unittest discover -s tests -v`. The suite uses a dummy model key and exercises HTTP and MCP in process. It does not send requests to Gemini.
