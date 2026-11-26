@@ -1,0 +1,15 @@
+{
+  "name": "trustrefund-audit-chain",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild wallet.js --bundle --format=esm --outfile=dist/wallet.js"
+  },
+  "dependencies": {
+    "@concordium/browser-wallet-api-helpers": "3.3.0",
+    "@concordium/web-sdk": "12.1.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

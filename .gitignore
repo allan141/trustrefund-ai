@@ -18,5 +18,8 @@ venv/
 *.log
 /.phase-*/
 /identity-local/
+/audit-chain/node_modules/
+/audit-chain/dist/
+/audit-local/
 PHASE_*_REPORT.md
 docs/PHASE_*_NEXT_STEPS.md

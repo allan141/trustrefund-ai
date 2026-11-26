@@ -6,8 +6,12 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 from __future__ import annotations
 
 from decimal import Decimal, InvalidOperation
+from typing import Annotated
+from uuid import UUID
 
-from fastapi import FastAPI, HTTPException
+import anyio
+from fastapi import Depends, FastAPI, Header, HTTPException, Response
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from langchain_core.messages import HumanMessage
 
 from app.agents.supervisor.graph import (
@@ -15,6 +19,7 @@ from app.agents.supervisor.graph import (
     graph,
 )
 from app.llm import ModelUnavailable, load_environment
+from app import audit
 from app.schemas import (
     ChatRequest,
     ChatResponse,
@@ -27,6 +32,7 @@ load_environment()
 app = FastAPI(
     title="Agente de Reembolso"
 )
+app.include_router(audit.router)
 
 
 # Track sessions for the instance-wide reset endpoint.
@@ -89,7 +95,15 @@ def health() -> dict:
 )
 async def chat(
     req: ChatRequest,
+    response: Response,
+    audit_operation: Annotated[UUID | None, Header(alias="X-Audit-Operation-Id")] = None,
+    audit_credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(HTTPBearer(auto_error=False))] = None,
 ) -> ChatResponse:
+
+    if audit_operation is not None:
+        audit.authorize(audit_credentials)
+        audit_store = await anyio.to_thread.run_sync(audit.store, response)
+        identity, rules_version = await audit.audit_context()
 
     _active_sessions.add(
         req.session_id
@@ -187,7 +201,7 @@ async def chat(
             )
         )
 
-    return ChatResponse(
+    result = ChatResponse(
         resposta=resposta,
 
         categoria_documento=(
@@ -232,6 +246,19 @@ async def chat(
             or []
         ),
     )
+    if audit_operation is not None and result.decisao is not None:
+        evidence = [
+            ref for ref in result.regras_aplicadas
+            if audit.is_evidence_reference(ref)
+        ]
+        record = await anyio.to_thread.run_sync(
+            audit_store.create,
+            audit.AuditRequest(operation_id=audit_operation, decision=result.decisao, evidence_refs=evidence),
+            identity,
+            rules_version,
+        )
+        response.headers["X-Audit-Event-Id"] = record.event["event_id"]
+    return result
 
 
 @app.post("/reset")
