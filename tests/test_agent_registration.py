@@ -1,0 +1,23 @@
+import unittest
+
+from app.tools.agent_registration import validate_registration
+
+
+class RegistrationTests(unittest.TestCase):
+    def test_unsigned_payload_is_bound_to_testnet_owner_and_exact_card_parameters(self):
+        uri = "https://example.org/agent-card.json"
+        digest = "ab" * 32
+        encoded = (b"\x01" + len(uri).to_bytes(4, "little") + uri.encode()
+                   + b"\x01" + bytes.fromhex(digest) + b"\x00" * 5).hex()
+        payload = {
+            "network": "testnet", "sender": "fixture", "receive_name": "CIS-8004.register",
+            "contract_address": {"index": 12802, "subindex": 0},
+            "parameter_hex": encoded, "suggested_energy": 123,
+        }
+        self.assertEqual(validate_registration(payload, "fixture", uri, digest)["amount_micro_ccd"], 0)
+        for changed in (
+            {"network": "mainnet"}, {"sender": "other"}, {"parameter_hex": encoded + "00"},
+            {"contract_address": {"index": 10082, "subindex": 0}},
+        ):
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                validate_registration(payload | changed, "fixture", uri, digest)
