@@ -17,5 +17,6 @@ venv/
 /evaluation-results-*.json
 *.log
 /.phase-*/
+/identity-local/
 PHASE_*_REPORT.md
 docs/PHASE_*_NEXT_STEPS.md

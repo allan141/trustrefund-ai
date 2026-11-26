@@ -27,6 +27,7 @@ class AgentRecord(BaseModel):
     owner_account: str
     metadata_hash_hex: str
     status: Literal["Active", "Revoked"]
+    agent_uri: str | None = None
 
 
 class Verification(BaseModel):
@@ -37,14 +38,27 @@ async def _read_tool(
     name: Literal["network_status", "contract_info", "agent_registry_capabilities", "agent_of"],
     **arguments: str,
 ) -> dict | None:
-    if name not in {"network_status", "contract_info", "agent_registry_capabilities", "agent_of"}:
-        raise ValueError("Only read-only registry tools are available.")
+    payload = await call_registry_tool(name, **arguments)
+    if payload is None and name == "agent_of":
+        return None
+    if not isinstance(payload, dict) or payload.get("network") != NETWORK:
+        raise RegistryUnavailable("Registry response could not be bound to Testnet.")
+    return payload
+
+
+async def call_registry_tool(tool: str, **arguments) -> dict | None:
+    """Only allow Testnet reads and pure payload builders."""
+    if tool not in {
+        "network_status", "contract_info", "agent_registry_capabilities", "agent_of",
+        "build_agent_card", "build_register", "verify_agent_card", "build_agent_badge", "check_badge",
+    }:
+        raise ValueError("Unsupported registry tool.")
     try:
         with anyio.fail_after(15):
             async with streamable_http_client(ENDPOINT) as (reader, writer, _):
                 async with ClientSession(reader, writer) as session:
                     await session.initialize()
-                    result = await session.call_tool(name, {**arguments, "network": NETWORK})
+                    result = await session.call_tool(tool, {**arguments, "network": NETWORK})
         if result.isError:
             raise RegistryUnavailable("Registry rejected the request.")
         payload = result.structuredContent
@@ -52,9 +66,9 @@ async def _read_tool(
             if len(result.content) != 1 or result.content[0].type != "text":
                 raise RegistryUnavailable("Unexpected registry response format.")
             payload = json.loads(result.content[0].text)
-        if payload is None and name == "agent_of":
+        if payload is None and tool == "agent_of":
             return None
-        if not isinstance(payload, dict) or payload.get("network") != NETWORK:
+        if not isinstance(payload, dict) or payload.get("network", NETWORK) != NETWORK:
             raise RegistryUnavailable("Registry response could not be bound to Testnet.")
         return payload
     except RegistryUnavailable:
