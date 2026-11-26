@@ -10,13 +10,15 @@ TrustRefund AI has an active public identity on Concordium Testnet. The supervis
 | Token ID and registry status at verification | `1532` · `Active` |
 | Owner account | `3UicG1GAQtP4QVsY5ine35QtkjtUftom3JcsxoCTDB2T7kqawd` |
 | Finalized transaction | [11db2d1f…61764d on CCDExplorer Testnet](https://ccdexplorer.io/testnet/transaction/11db2d1fb5f67a3f209cb93b63215c68770dc633f17308adb302576f9b61764d) |
-| Finalized block | `8e6d4387525ead474b964cb894aab2e428cbd8565501ede72e8435a21f7629ab` |
-| Transfer and network fee | 0 CCD transferred · 20.007427 Testnet CCD fee |
-| Agent Card | [Current anchored card](https://trustrefund-identity.allancavalcante141.workers.dev/agent-card.json) |
-| Agent Card SHA-256 | `9ae7a4f7cf549091c665bf071f795233f4ad3d4477ceec68569af8837345b9f5` |
+| Registration block and fee | `8e6d4387525ead474b964cb894aab2e428cbd8565501ede72e8435a21f7629ab` · 20.007427 Testnet CCD |
+| Finalized Agent Card update | [CIS-8004.setAgentURI on CCDExplorer Testnet](https://ccdexplorer.io/testnet/transaction/2a6758c59ac6d3c68b861abe33c197a2d3f55cbfef7523273a8ca11718421fdc) |
+| Update block and fee | `aae33ec5a35605f9e790c64b68437136c66722381bd1c125c32bc5c1f18484d7` · 15.776159 Testnet CCD |
+| Agent Card | [Current anchored card (2,543 bytes)](https://trustrefund-identity.allancavalcante141.workers.dev/badge-v1/agent-card.json) |
+| Agent Card SHA-256 | `720bb41f7f40cbe513394ea746668e756c259d588bd9bb1c73b0c545fb5c4212` |
 | Canonical badge address | `ccd:4221332d34e1694168c2a0c0b3fd0f27/cis-2:JyP9YeEngjHhvMPUu2xn9` |
+| Badge verification | [Official Testnet verifier](https://agent-registry-mcp.concordium.com/v1/check-badge/JyP9YeEngjHhvMPUu2xn9?network=testnet) |
 
-The official Testnet node finalized the successful update and returned the CIS-2 mint event for token `1532`. The [official registry resolver](https://agent-registry-mcp.concordium.com/v1/get-badge-JSON/JyP9YeEngjHhvMPUu2xn9?network=testnet) provides the badge extension for this token. Embedding that extension in the hosted card requires publishing the new card at a versioned URL and anchoring its URI and SHA-256 through an owner-signed `CIS-8004.setAgentURI` transaction. Keep the currently anchored URL intact until the update finalizes, then recheck the record, card bytes and badge before switching the deployment pins.
+The official Testnet node returned the CIS-2 mint event for token `1532` and the `URIUpdated` event for the owner-signed Card update. Both transactions transferred 0 CCD to the contract. The official verifier returned `badge_valid: true` with an empty issues list.
 
 Use the token ID, owner, current Agent Card URL and SHA-256 from this table for the four `TRUSTREFUND_AGENT_*` deployment pins. [Official badge verification](https://docs.concordium.com/en/mainnet/technical-reference/agent-registry/concordium-badge.html)
 
