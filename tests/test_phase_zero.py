@@ -53,7 +53,7 @@ class EligibilityTests(unittest.IsolatedAsyncioTestCase):
             "beneficiario": {"plano": "Pleno", "data_adesao": "2025-09-05"},
             "dados_documento": {"data_atendimento": "2026-04-27", "valor_pago": "200"},
             "teto_brl": "240", "valor_urs": "95.10",
-            "regras_aplicadas": ["ART-33", "ART-35", "TUSS-99999999"],
+            "regras_aplicadas": ["ART-33", "ART-35", "Art. 43", "TUSS-99999999"],
             "regras_recuperadas": [
                 {"texto": "Art. 43. 10101012 (consulta médica). Art. 44. Art. 47."},
             ],

@@ -1040,7 +1040,11 @@ async def _finalize_calculation(
     candidates = [*(state.get("regras_aplicadas") or []), "ART-43", "ART-44", "ART-47"]
     if resultado_limite.limite_reduziu_valor or resultado_limite.saldo_esgotado:
         candidates.append("ART-45")
-    regras_aplicadas = validate_candidate_rules(candidates, evidence, procedure)
+    verified = validate_candidate_rules(candidates, evidence, procedure)
+    regras_aplicadas = list(dict.fromkeys(
+        re.sub(r"^ART(?:IGO|\.)?[-\s]*(\d+)$", r"ART-\1", reference.strip().upper())
+        for reference in verified
+    ))
     if procedure_citation := validate_procedure_code(procedure, evidence):
         regras_aplicadas = list(dict.fromkeys([*regras_aplicadas, procedure_citation]))
     required = {"ART-43", "ART-44", "ART-47"}
