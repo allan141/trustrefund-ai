@@ -1,6 +1,24 @@
 # Concordium Testnet identity
 
-TrustRefund AI is the public identity being prepared. The supervisor coordinates the workflow. Triage, document processing and policy retrieval are internal components with distinct responsibilities. They do not currently have separate deployable identities.
+TrustRefund AI has an active public identity on Concordium Testnet. The supervisor coordinates the workflow. Triage, document processing and policy retrieval are internal components with distinct responsibilities. They do not currently have separate deployable identities.
+
+## Verified Testnet registration
+
+| Evidence | Value |
+| --- | --- |
+| Registry and entrypoint | `12802,0` · `CIS-8004.register` |
+| Token ID and registry status at verification | `1532` · `Active` |
+| Owner account | `3UicG1GAQtP4QVsY5ine35QtkjtUftom3JcsxoCTDB2T7kqawd` |
+| Finalized transaction | [11db2d1f…61764d on CCDExplorer Testnet](https://ccdexplorer.io/testnet/transaction/11db2d1fb5f67a3f209cb93b63215c68770dc633f17308adb302576f9b61764d) |
+| Finalized block | `8e6d4387525ead474b964cb894aab2e428cbd8565501ede72e8435a21f7629ab` |
+| Transfer and network fee | 0 CCD transferred · 20.007427 Testnet CCD fee |
+| Agent Card | [Current anchored card](https://trustrefund-identity.allancavalcante141.workers.dev/agent-card.json) |
+| Agent Card SHA-256 | `9ae7a4f7cf549091c665bf071f795233f4ad3d4477ceec68569af8837345b9f5` |
+| Canonical badge address | `ccd:4221332d34e1694168c2a0c0b3fd0f27/cis-2:JyP9YeEngjHhvMPUu2xn9` |
+
+The official Testnet node finalized the successful update and returned the CIS-2 mint event for token `1532`. The [official registry resolver](https://agent-registry-mcp.concordium.com/v1/get-badge-JSON/JyP9YeEngjHhvMPUu2xn9?network=testnet) provides the badge extension for this token. Embedding that extension in the hosted card requires publishing the new card at a versioned URL and anchoring its URI and SHA-256 through an owner-signed `CIS-8004.setAgentURI` transaction. Keep the currently anchored URL intact until the update finalizes, then recheck the record, card bytes and badge before switching the deployment pins.
+
+Use the token ID, owner, current Agent Card URL and SHA-256 from this table for the four `TRUSTREFUND_AGENT_*` deployment pins. [Official badge verification](https://docs.concordium.com/en/mainnet/technical-reference/agent-registry/concordium-badge.html)
 
 ## Prepare a card and an unsigned registration
 
