@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Phase 03
+
+- Keep internal phase reports and plans out of new commits.
+- Apply mandatory eligibility decisions before automated calculation.
+- Check calculation citations against retrieved evidence and ground follow-up replies.
+- Add a read-only Concordium Testnet Registry MCP client with a live smoke command.
+
 ### Phase 02
 
 - Validated direct Gemini chat and embeddings with synthetic text and removed the original gateway aliases.
