@@ -17,3 +17,5 @@ venv/
 /evaluation-results-*.json
 *.log
 /.phase-*/
+PHASE_*_REPORT.md
+docs/PHASE_*_NEXT_STEPS.md
