@@ -35,6 +35,14 @@ This implementation supports multiple processes sharing a local database on one 
 
 ## Synthetic demonstration
 
+### Verified Testnet result
+
+The official Testnet node confirmed the finalized `RegisterData` transaction and returned the registered owner of token `1532` as its sender. The protected Audit API matched its 32-byte payload to the locally recomputed commitment and transitioned the event from `submitted` to `confirmed`. Changing the decision in a copy of the event while retaining the opening caused the verifier to reject the proof. The original event and opening remain private. [CCDExplorer Testnet transaction](https://ccdexplorer.io/testnet/transaction/f851f5713f4d9855b09091d44119e54499d1c9ceffef45b752a8c5c66d81b73c) · [Official agent badge](https://agent-registry-mcp.concordium.com/v1/check-badge/JyP9YeEngjHhvMPUu2xn9?network=testnet)
+
+The public commitment is `7e5399b19d3c44985a88cfe1b0869f1197f3a9a564af76c41d35982592b1bcfd`.
+
+### Reproduce the demonstration
+
 1. Install the Python requirements and run `npm ci` and `npm run build` in `audit-chain/`. Use Node.js 22 or later for the SDK. Run the Python API locally with the repository's verified Testnet identity pins and the audit environment variables above. The Python Docker image does not include the Node adapter. Run this demonstration from the host.
 2. Run `python -m app.tools.audit_demo --operation-id <new-uuid>` from the project root with the same bearer token in the environment. It stores synthetic policy references and exports only the unsigned handoff to the ignored `audit-local/` directory.
 3. Serve `audit-chain/` on loopback with `python -m http.server 8767 --bind 127.0.0.1 --directory audit-chain`, open `http://127.0.0.1:8767/`, and load the unsigned handoff. Connect the registered owner, choose to review the 32-byte `RegisterData` payload and confirm the fee in the Testnet wallet. Signing and broadcast require the owner.
