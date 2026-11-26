@@ -46,6 +46,28 @@ class EligibilityTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["decisao"], "PENDENTE_DOCUMENTO")
         self.assertIsNone(result["valor_reembolso_brl"])
 
+    async def test_calculation_uses_only_verified_citations(self):
+        state = {
+            "categoria_documento": "CONSULTA_MEDICA",
+            "carteirinha_sessao": "fixture",
+            "beneficiario": {"plano": "Pleno", "data_adesao": "2025-09-05"},
+            "dados_documento": {"data_atendimento": "2026-04-27", "valor_pago": "200"},
+            "teto_brl": "240", "valor_urs": "95.10",
+            "regras_aplicadas": ["ART-33", "ART-35", "TUSS-99999999"],
+            "regras_recuperadas": [
+                {"texto": "Art. 43. 10101012 (consulta médica). Art. 44. Art. 47."},
+            ],
+        }
+        with patch.dict(os.environ, {"TRUSTREFUND_REFERENCE_DATE": "2026-05-20"}), \
+             patch("app.agents.supervisor.graph.get_claim_history", return_value={}):
+            result = await _finalize_calculation(state)
+            ungrounded = await _finalize_calculation(state | {"regras_recuperadas": []})
+        self.assertEqual(result["decisao"], "APROVADO")
+        self.assertEqual(Decimal(result["valor_reembolso_brl"]), Decimal("120.00"))
+        self.assertEqual(set(result["regras_aplicadas"]), {"ART-43", "ART-44", "ART-47", "TUSS-10101012"})
+        self.assertEqual(ungrounded["decisao"], "ESCALADO_ANALISTA")
+        self.assertIsNone(ungrounded["valor_reembolso_brl"])
+
 
 class PhaseZeroTests(unittest.TestCase):
     def test_model_provider_configuration(self):

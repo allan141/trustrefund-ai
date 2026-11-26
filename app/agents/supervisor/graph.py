@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 
 import os
+import re
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -11,7 +12,8 @@ from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
 
 from app.agents.document.agent import run_document_agent
-from app.agents.policy.agent import run_policy_agent
+from app.agents.policy.agent import retriever, run_policy_agent
+from app.agents.policy.validator import validate_candidate_rules, validate_procedure_code
 from app.agents.supervisor.state import ReimbursementState
 from app.agents.triage.agent import run_triage_agent
 from app.calculation.reimbursement import (
@@ -1019,113 +1021,39 @@ async def _finalize_calculation(
         ),
     )
 
-    codigo = (
-        dados_documento.get(
-            "codigo_procedimento"
-        )
-    )
-
-    # ==================================================
-    # REGRAS APLICADAS
-    # ==================================================
-
-    categoria = str(
-        state.get("categoria_documento")
-        or ""
-    ).upper()
-
-    if categoria == "CONSULTA_MEDICA":
-        # Fundamentação mínima e exata da consulta.
-        # Evita carregar artigos e TUSS vizinhos recuperados
-        # pelo mesmo chunk da tabela.
-        regras_aplicadas = [
-            "ART-35",
-            "ART-33",
-            "ART-43",
-            "ART-44",
-            "ART-47",
-        ]
-
-        if codigo:
-            regras_aplicadas.append(
-                f"TUSS-{codigo}"
+    evidence = state.get("regras_recuperadas") or []
+    categoria = state.get("categoria_documento")
+    procedure = dados_documento.get("codigo_procedimento")
+    if not procedure and categoria == "CONSULTA_MEDICA":
+        # Infer a code only from an unambiguous consultation label in evidence.
+        codes = {
+            code
+            for item in evidence
+            for code in re.findall(
+                r"\b(\d{8})\s*\(\s*consulta m[eé]dica\b",
+                str(item.get("texto", "")), re.IGNORECASE,
             )
+        }
+        if len(codes) == 1:
+            procedure = codes.pop()
 
-        if resultado_limite.limite_reduziu_valor:
-            regras_aplicadas.append(
-                "ART-45"
-            )
-
-    elif categoria == "SESSAO_TERAPIA":
-        # Fundamentação determinística e ordenada da psicoterapia.
-        # A circular aplicável depende da data do atendimento:
-        # - antes de 20/04/2026: CIRC-11-2026;
-        # - a partir de 20/04/2026: CIRC-02-2026.
-        if (
-            data_atendimento is not None
-            and data_atendimento >= datetime(
-                2026,
-                4,
-                20,
-            ).date()
-        ):
-            circular_terapia = "CIRC-02-2026"
-        else:
-            circular_terapia = "CIRC-11-2026"
-
-        regras_aplicadas = [
-            "ART-41",
-            circular_terapia,
-            "ART-73",
-            "ART-33",
-            "ART-43",
-            "ART-44",
-        ]
-
-        if resultado_limite.limite_reduziu_valor:
-            regras_aplicadas.append(
-                "ART-45"
-            )
-
-        regras_aplicadas.append(
-            "ART-47"
-        )
-
-        if codigo:
-            regras_aplicadas.append(
-                f"TUSS-{codigo}"
-            )
-
-    else:
-        regras_aplicadas = list(
-            state.get("regras_aplicadas")
-            or state.get("regras_candidatas")
-            or []
-        )
-
-        for regra in (
-            "ART-43",
-            "ART-44",
-            "ART-47",
-        ):
-            if regra not in regras_aplicadas:
-                regras_aplicadas.append(
-                    regra
-                )
-
-        if resultado_limite.limite_reduziu_valor:
-            if "ART-45" not in regras_aplicadas:
-                regras_aplicadas.append(
-                    "ART-45"
-                )
-
-        if codigo:
-            tuss = f"TUSS-{codigo}"
-
-            if tuss not in regras_aplicadas:
-                regras_aplicadas.append(
-                    tuss
-                )
+    candidates = [*(state.get("regras_aplicadas") or []), "ART-43", "ART-44", "ART-47"]
+    if resultado_limite.limite_reduziu_valor or resultado_limite.saldo_esgotado:
+        candidates.append("ART-45")
+    regras_aplicadas = validate_candidate_rules(candidates, evidence, procedure)
+    if procedure_citation := validate_procedure_code(procedure, evidence):
+        regras_aplicadas = list(dict.fromkeys([*regras_aplicadas, procedure_citation]))
+    required = {"ART-43", "ART-44", "ART-47"}
+    if not required.issubset(regras_aplicadas):
+        return {
+            "decisao": "ESCALADO_ANALISTA",
+            "valor_reembolso_brl": None,
+            "regras_aplicadas": regras_aplicadas,
+            "pendencias": [],
+            "resposta_turno": "A análise automatizada não encontrou evidências suficientes para concluir o cálculo. É necessária análise humana.",
+            "proximo_agente": "fim",
+            "resposta_finalizada": True,
+        }
 
     valor_final = (
         resultado_limite
@@ -1784,14 +1712,30 @@ def _answer_outcome_followup(
     # --------------------------------------------------
     # PERGUNTA ABERTA SOBRE ACUPUNTURA
     # --------------------------------------------------
+    if "data" in mensagem and any(word in mensagem for word in ("recibo", "atendimento")):
+        service_date = _parse_date(dados_documento.get("data_atendimento"))
+        if service_date:
+            return {
+                "resposta_turno": f"A data do atendimento registrada no recibo é {service_date:%d/%m/%Y}.",
+                "proximo_agente": "fim",
+                "resposta_finalizada": True,
+            }
+
     if "acupuntura" in mensagem:
+        reply = "Não encontrei evidência suficiente para confirmar a cobertura de acupuntura."
+        try:
+            for node in retriever.retrieve("cobertura de acupuntura indicação clínica expressa"):
+                passage = re.search(
+                    r"[^.\n]*\bacupuntura\b[^.\n]*\bindicaç[aã]o cl[ií]nica\b[^.\n]*",
+                    node.node.get_content(), re.IGNORECASE,
+                )
+                if passage:
+                    reply = f"A política recuperada informa: “{passage.group().strip()}”."
+                    break
+        except Exception as exc:
+            logging.getLogger(__name__).warning("Policy lookup failed (%s)", type(exc).__name__)
         return {
-            "resposta_turno": (
-                "A acupuntura é um procedimento de fronteira: "
-                "o reembolso depende de indicação clínica expressa. "
-                "Sem essa indicação, presume-se finalidade estética "
-                "e não há cobertura para reembolso."
-            ),
+            "resposta_turno": reply,
             "proximo_agente": "fim",
             "resposta_finalizada": True,
         }
