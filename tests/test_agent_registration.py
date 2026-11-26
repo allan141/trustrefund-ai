@@ -1,6 +1,28 @@
+import hashlib
+import json
 import unittest
+from unittest.mock import patch
 
-from app.tools.agent_registration import validate_registration
+from app.tools.agent_cards import PROFILE
+from app.tools.agent_registration import prepare_registration, validate_registration
+
+
+class HostedRegistrationTests(unittest.IsolatedAsyncioTestCase):
+    async def test_byte_mismatch_blocks_registry_payload_builder(self):
+        uri = "https://example.org/agent-card.json"
+        card = json.dumps(PROFILE | {"url": uri}).encode("utf-8")
+        digest = hashlib.sha256(card).hexdigest()
+
+        with (
+            patch("app.tools.agent_registration.validate_owner"),
+            patch("app.tools.agent_registration.fetch_card", return_value=card + b"\n"),
+            patch("app.tools.agent_registration._confirm_contract") as confirm,
+            patch("app.tools.agent_registration.call_registry_tool") as builder,
+        ):
+            with self.assertRaisesRegex(ValueError, "Hosted Agent Card bytes differ"):
+                await prepare_registration("fixture", uri, card, digest)
+        confirm.assert_not_awaited()
+        builder.assert_not_awaited()
 
 
 class RegistrationTests(unittest.TestCase):
