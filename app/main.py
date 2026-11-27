@@ -25,7 +25,7 @@ from app.agents.supervisor.graph import (
     graph,
 )
 from app.llm import ModelUnavailable, load_environment
-from app import audit, payments
+from app import audit, payments, workspace
 from app.security import Principal, access_store, current_principal, require
 from app.request_limits import BodyLimit
 from app.tools.mcp import open_protocol
@@ -43,6 +43,7 @@ app = FastAPI(
 )
 app.include_router(audit.router)
 app.include_router(payments.router)
+app.include_router(workspace.router)
 app.add_middleware(BodyLimit, max_bytes=6 * 1024 * 1024)
 origins = [value.strip() for value in os.getenv("TRUSTREFUND_CORS_ORIGINS", "").split(",") if value.strip()]
 for origin in origins:
@@ -292,6 +293,8 @@ async def chat(
             rules_version,
         )
         response.headers["X-Audit-Event-Id"] = record.event["event_id"]
+    if "claims:read" in principal.scopes and result.decisao is not None:
+        await anyio.to_thread.run_sync(workspace.record_claim, principal, req.session_id, result)
     return result
 
 
@@ -322,6 +325,13 @@ def approve_protocol(approval_id: UUID, confirmation: ApprovalConfirmation,
                      principal: Annotated[Principal, Depends(require("protocol:approve"))]):
     access_store().approve(principal, str(approval_id), confirmation.payload_digest)
     return {"status": "approved"}
+
+
+@app.put("/security/approvals/{approval_id}/reject")
+def reject_protocol(approval_id: UUID, confirmation: ApprovalConfirmation,
+                    principal: Annotated[Principal, Depends(require("protocol:approve"))]):
+    access_store().review(principal, str(approval_id), confirmation.payload_digest, "rejected")
+    return {"status": "rejected"}
 
 
 ShortText = Annotated[str, StringConstraints(max_length=256)]

@@ -191,6 +191,13 @@ class AuditStore:
             ).fetchall()
         return [UUID(row["id"]) for row in rows]
 
+    def summaries(self) -> list[dict]:
+        with closing(self.connect()) as db:
+            rows = db.execute("SELECT id,event,state,commitment,transaction_hash FROM audit ORDER BY rowid DESC LIMIT 100")
+            return [{"event_id": row["id"], "state": row["state"], "commitment": row["commitment"],
+                     "transaction_hash": row["transaction_hash"], "timestamp": json.loads(row["event"])["timestamp"]}
+                    for row in rows]
+
 
 def deployed_identity() -> TrustedIdentity:
     try:
@@ -249,6 +256,11 @@ def pending(db: Annotated[AuditStore, Depends(tenant_storage("audit:pending"))],
     if not 1 <= limit <= 1000:
         raise HTTPException(422, "Limit must be between 1 and 1000.")
     return db.pending(limit, after)
+
+
+@router.get("/events")
+def list_events(db: Annotated[AuditStore, Depends(tenant_storage("audit:read"))]):
+    return db.summaries()
 
 
 @router.get("/events/{event_id}", response_model=AuditRecord)

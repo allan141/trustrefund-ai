@@ -2,6 +2,11 @@
 !requirements.txt
 !app/
 !app/**
+!audit-chain/
+!audit-chain/package.json
+!audit-chain/package-lock.json
+!audit-chain/receipt.mjs
+!audit-chain/testnet.js
 **/__pycache__/
 **/*.pyc
 **/.env*

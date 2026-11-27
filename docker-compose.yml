@@ -1,4 +1,11 @@
 services:
+  dashboard:
+    build: ./frontend
+    depends_on:
+      - agent
+    ports:
+      - "127.0.0.1:8080:8080"
+
   mcp:
     build: ./mcp
     environment:

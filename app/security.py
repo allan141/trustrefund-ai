@@ -24,8 +24,8 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 ROLES = {
     "administrator": frozenset({"sessions:reset"}),
-    "operator": frozenset({"chat:run", "insurer:read", "protocol:request", "audit:create"}),
-    "analyst": frozenset({"chat:run", "insurer:read", "protocol:approve", "audit:read"}),
+    "operator": frozenset({"chat:run", "insurer:read", "protocol:request", "audit:create", "claims:read"}),
+    "analyst": frozenset({"chat:run", "insurer:read", "protocol:approve", "audit:read", "claims:read"}),
     "auditor": frozenset({"audit:read", "audit:verify"}),
     "reconciler": frozenset({"audit:pending", "audit:anchor", "audit:verify"}),
     "consumer": frozenset({"commerce:consume"}),
@@ -179,11 +179,14 @@ class AccessStore:
             )]
 
     def approve(self, principal: Principal, approval_id: str, expected_digest: str) -> None:
+        self.review(principal, approval_id, expected_digest, "approved")
+
+    def review(self, principal: Principal, approval_id: str, expected_digest: str, state: str) -> None:
         with closing(self.connect()) as db:
             result = db.execute(
-                """UPDATE approvals SET state='approved' WHERE id=? AND tenant=? AND requester<>?
+                """UPDATE approvals SET state=? WHERE id=? AND tenant=? AND requester<>?
                    AND payload_digest=? AND state='pending' AND expires>?""",
-                (approval_id, principal.tenant, principal.subject, expected_digest, int(time.time())),
+                (state, approval_id, principal.tenant, principal.subject, expected_digest, int(time.time())),
             )
         if not result.rowcount:
             security_event("protocol_approval", "denied")
@@ -201,7 +204,7 @@ def access_store() -> AccessStore:
         raise HTTPException(503, "Access control is unavailable.") from None
 
 
-def require(scope: str):
+def require(scope: str | None):
     def authorize(credentials: Annotated[HTTPAuthorizationCredentials | None,
                                         Depends(HTTPBearer(auto_error=False))]) -> Principal:
         db = access_store() if credentials else None
@@ -209,7 +212,7 @@ def require(scope: str):
         if principal is None:
             security_event("authentication", "denied")
             raise HTTPException(401, "Valid credentials required.", headers={"WWW-Authenticate": "Bearer"})
-        if scope not in principal.scopes:
+        if scope is not None and scope not in principal.scopes:
             security_event("authorization", "denied")
             raise HTTPException(403, "Permission denied.")
         db.consume(principal, "requests", 60, 60)
