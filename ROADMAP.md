@@ -9,9 +9,9 @@ The project deadline is December 9, 2026, as supplied by the project brief.
 | Reimbursement correctness | Guard predicates and response/state separation described in the implementation plan | Boundary regressions and follow-ups that preserve the last decision |
 | Audit | Versioned events, private persistence, protected verification API and Testnet anchor | Synthetic proof confirmed against a finalized owner-signed transaction. See [Cryptographic audit trail](docs/CRYPTOGRAPHIC_AUDIT.md). |
 | Enterprise authentication and security | Individual credentials, RBAC, local tenant isolation, request quotas and approval controls | Verify authorization, rotation and tenant boundaries. See [Security architecture](docs/SECURITY_ARCHITECTURE.md). |
-| Demo | Professional UI, dashboard and recoverable end-to-end flow | Rehearsed demo with a documented failure path |
+| Demo | Enterprise workspace for claims, approvals, auditing, identity and simulated commerce | Role-separated browser walkthrough, responsive screenshots and real Testnet proof. See [Dashboard](docs/DASHBOARD.md). |
 | Optional payments | x402 v2 HTTP simulation for synthetic fixture verification | Local challenge, separate approval and repeatable result. Live settlement depends on a compatible Testnet facilitator and manual signing. See [Payments](docs/PAYMENTS.md). |
 
-## Demo preparation
+## Phase 10 preparation
 
-Build the Phase 09 synthetic demo interface around scoped identities, tenant-safe session routing and explicit approval. Expose audit status and the existing Testnet proof without publishing private audit openings. Include optional simulated commerce, a denial path and recovery from an unavailable backend. Keep PostgreSQL, Redis and OIDC adoption on the distributed-deployment track.
+Benchmark authorized synthetic scenarios, instrument latency and errors by dependency, and verify concurrency and tenant isolation across multiple workers. Track PostgreSQL, Redis and OIDC adoption on the distributed-deployment track.

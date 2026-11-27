@@ -15,6 +15,8 @@ After configuring the corpus and index below, run `docker compose up --build`. T
 
 Provision scoped local credentials using the [security architecture](docs/SECURITY_ARCHITECTURE.md) before calling protected endpoints. See the [cryptographic audit trail](docs/CRYPTOGRAPHIC_AUDIT.md) for the audit API and synthetic Concordium Testnet demonstration, and [payments](docs/PAYMENTS.md) for the optional agent-to-agent simulation.
 
+The [dashboard](docs/DASHBOARD.md) runs on loopback port 5173 in development or port 8080 with Compose.
+
 - `GET /health` checks that the API process can accept requests.
 - `POST /chat` accepts `session_id`, `mensagem`, and an optional `anexo` with `filename`, `mime_type`, and `base64`.
 - `POST /reset` clears all local chat sessions. The evaluator uses fresh session IDs.

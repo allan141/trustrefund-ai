@@ -43,7 +43,7 @@ The public commitment is `7e5399b19d3c44985a88cfe1b0869f1197f3a9a564af76c41d3598
 
 ### Reproduce the demonstration
 
-1. Install the Python requirements and run `npm ci` and `npm run build` in `audit-chain/`. Use Node.js 22 or later for the SDK. Run the Python API locally with the repository's verified Testnet identity pins and the audit environment variables above. The Python Docker image does not include the Node adapter. Run this demonstration from the host.
+1. Install the Python requirements and run `npm ci` and `npm run build` in `audit-chain/`. Use Node.js 22 or later for the SDK. Run the Python API locally with the repository's verified Testnet identity pins and the audit environment variables above. The API container includes the Node receipt adapter. Serve the wallet review page separately on loopback.
 2. Run `python -m app.tools.audit_demo --operation-id <new-uuid>` with separate `TRUSTREFUND_OPERATOR_TOKEN` and `TRUSTREFUND_RECONCILER_TOKEN` client credentials issued for the same tenant. It stores synthetic policy references and exports only the unsigned handoff to the ignored `audit-local/` directory.
 3. Serve `audit-chain/` on loopback with `python -m http.server 8767 --bind 127.0.0.1 --directory audit-chain`, open `http://127.0.0.1:8767/`, and load the unsigned handoff. Connect the registered owner, choose to review the 32-byte `RegisterData` payload and confirm the fee in the Testnet wallet. Signing and broadcast require the owner.
 4. Attach the returned hash using the receipt endpoint, then call verify until finalized. Inspect the receipt independently using the Testnet explorer. Recompute the commitment offline with the event and opening if authorized to receive them.
