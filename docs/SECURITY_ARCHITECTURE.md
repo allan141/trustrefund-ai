@@ -11,6 +11,8 @@ The API accepts short-lived opaque bearer credentials issued individually by a t
 | Analyst | Chat, assigned insurer records, audit reads and approval of another subject's protocol request |
 | Auditor | Audit reads and proof verification |
 | Reconciler | List submitted events, fetch unsigned handoffs, attach receipts and verify status |
+| Consumer | Request and redeem a synthetic verification quote |
+| Commerce approver | Approve another subject's synthetic quote within the same organization |
 
 Missing or invalid credentials return 401. Missing scopes return 403. A foreign audit UUID resolves as 404 in the caller's database. `/health` exposes only a static uptime response. The audit proof and receipt responses expose commitment and status fields. Full openings require the audit-read scope. Administrative credential provisioning is restricted to the trusted host operator.
 

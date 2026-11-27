@@ -13,7 +13,7 @@ python -m app.llm
 
 After configuring the corpus and index below, run `docker compose up --build`. The local API is on port 8000. The simulator listens on port 9000 inside the Compose network and requires a private service credential. Compose mounts the corpus and index read-only. Standalone containers need equivalent mounts at `/srv/kb` and `/srv/storage`. For the limited Phase 02 demonstration, use `demo_corpus` and `storage-demo` with the authorized hashes and set `TRUSTREFUND_REFERENCE_DATE=2026-05-20`. The demo supports the consultation scenario.
 
-Provision scoped local credentials using the [security architecture](docs/SECURITY_ARCHITECTURE.md) before calling protected endpoints. See the [cryptographic audit trail](docs/CRYPTOGRAPHIC_AUDIT.md) for the audit API and synthetic Concordium Testnet demonstration.
+Provision scoped local credentials using the [security architecture](docs/SECURITY_ARCHITECTURE.md) before calling protected endpoints. See the [cryptographic audit trail](docs/CRYPTOGRAPHIC_AUDIT.md) for the audit API and synthetic Concordium Testnet demonstration, and [payments](docs/PAYMENTS.md) for the optional agent-to-agent simulation.
 
 - `GET /health` checks that the API process can accept requests.
 - `POST /chat` accepts `session_id`, `mensagem`, and an optional `anexo` with `filename`, `mime_type`, and `base64`.

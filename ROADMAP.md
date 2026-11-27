@@ -10,8 +10,8 @@ The project deadline is December 9, 2026, as supplied by the project brief.
 | Audit | Versioned events, private persistence, protected verification API and Testnet anchor | Synthetic proof confirmed against a finalized owner-signed transaction. See [Cryptographic audit trail](docs/CRYPTOGRAPHIC_AUDIT.md). |
 | Enterprise authentication and security | Individual credentials, RBAC, local tenant isolation, request quotas and approval controls | Verify authorization, rotation and tenant boundaries. See [Security architecture](docs/SECURITY_ARCHITECTURE.md). |
 | Demo | Professional UI, dashboard and recoverable end-to-end flow | Rehearsed demo with a documented failure path |
-| Optional payments | x402 feasibility on the intended test infrastructure | Demonstrated compatibility, zero real funds, separate from adjudication |
+| Optional payments | x402 v2 HTTP simulation for synthetic fixture verification | Local challenge, separate approval and repeatable result. Live settlement depends on a compatible Testnet facilitator and manual signing. See [Payments](docs/PAYMENTS.md). |
 
 ## Demo preparation
 
-Build the synthetic demo interface around scoped identities, tenant-safe session routing and the explicit analyst approval workflow. Expose audit status and the existing Testnet proof without publishing private audit openings. Validate a denial path and recovery from an unavailable backend. Keep PostgreSQL, Redis and OIDC adoption on the distributed-deployment track.
+Build the Phase 09 synthetic demo interface around scoped identities, tenant-safe session routing and explicit approval. Expose audit status and the existing Testnet proof without publishing private audit openings. Include optional simulated commerce, a denial path and recovery from an unavailable backend. Keep PostgreSQL, Redis and OIDC adoption on the distributed-deployment track.
