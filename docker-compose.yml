@@ -34,3 +34,4 @@ services:
       - ${TRUSTREFUND_INDEX_DIRECTORY:-./storage}:/srv/storage:ro
       - ./security-local:/srv/security-local
       - ./audit-local:/srv/audit-local
+      - ./payments-local:/srv/payments-local
