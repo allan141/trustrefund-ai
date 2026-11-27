@@ -28,6 +28,8 @@ ROLES = {
     "analyst": frozenset({"chat:run", "insurer:read", "protocol:approve", "audit:read"}),
     "auditor": frozenset({"audit:read", "audit:verify"}),
     "reconciler": frozenset({"audit:pending", "audit:anchor", "audit:verify"}),
+    "consumer": frozenset({"commerce:consume"}),
+    "commerce_approver": frozenset({"commerce:approve"}),
 }
 IDENTIFIER = r"[a-z][a-z0-9_-]{0,63}"
 CREDENTIAL_FORMAT = re.compile(r"[A-Za-z0-9_-]{43}")

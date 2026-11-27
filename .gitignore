@@ -22,5 +22,6 @@ venv/
 /audit-chain/dist/
 /audit-local/
 /security-local/
+/payments-local/
 PHASE_*_REPORT.md
 docs/PHASE_*_NEXT_STEPS.md

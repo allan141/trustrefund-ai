@@ -25,7 +25,7 @@ from app.agents.supervisor.graph import (
     graph,
 )
 from app.llm import ModelUnavailable, load_environment
-from app import audit
+from app import audit, payments
 from app.security import Principal, access_store, current_principal, require
 from app.request_limits import BodyLimit
 from app.tools.mcp import open_protocol
@@ -42,6 +42,7 @@ app = FastAPI(
     title="Agente de Reembolso"
 )
 app.include_router(audit.router)
+app.include_router(payments.router)
 app.add_middleware(BodyLimit, max_bytes=6 * 1024 * 1024)
 origins = [value.strip() for value in os.getenv("TRUSTREFUND_CORS_ORIGINS", "").split(",") if value.strip()]
 for origin in origins:
@@ -54,8 +55,8 @@ for origin in origins:
         raise RuntimeError("Configure explicit HTTPS or loopback CORS origins.")
 app.add_middleware(
     CORSMiddleware, allow_origins=origins, allow_methods=["GET", "POST", "PUT"],
-    allow_headers=["Authorization", "Content-Type", "X-Audit-Operation-Id"],
-    expose_headers=["X-Audit-Event-Id"],
+    allow_headers=["Authorization", "Content-Type", "X-Audit-Operation-Id", "Idempotency-Key", "Payment-Signature"],
+    expose_headers=["X-Audit-Event-Id", "Payment-Required", "Payment-Response"],
 )
 
 
