@@ -17,6 +17,8 @@ Provision scoped local credentials using the [security architecture](docs/SECURI
 
 The [dashboard](docs/DASHBOARD.md) runs on loopback port 5173 in development or port 8080 with Compose.
 
+The [quality and observability guide](docs/QUALITY_AND_OBSERVABILITY.md) covers the synthetic benchmark, correlation IDs and GCP prerequisites.
+
 - `GET /health` checks that the API process can accept requests.
 - `POST /chat` accepts `session_id`, `mensagem`, and an optional `anexo` with `filename`, `mime_type`, and `base64`.
 - `POST /reset` clears all local chat sessions. The evaluator uses fresh session IDs.

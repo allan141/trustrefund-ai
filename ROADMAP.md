@@ -12,6 +12,6 @@ The project deadline is December 9, 2026, as supplied by the project brief.
 | Demo | Enterprise workspace for claims, approvals, auditing, identity and simulated commerce | Role-separated browser walkthrough, responsive screenshots and real Testnet proof. See [Dashboard](docs/DASHBOARD.md). |
 | Optional payments | x402 v2 HTTP simulation for synthetic fixture verification | Local challenge, separate approval and repeatable result. Live settlement depends on a compatible Testnet facilitator and manual signing. See [Payments](docs/PAYMENTS.md). |
 
-## Phase 10 preparation
+## Phase 11 preparation
 
-Benchmark authorized synthetic scenarios, instrument latency and errors by dependency, and verify concurrency and tenant isolation across multiple workers. Track PostgreSQL, Redis and OIDC adoption on the distributed-deployment track.
+Use the [Phase 10 quality and telemetry baseline](docs/QUALITY_AND_OBSERVABILITY.md) for deployment acceptance. Complete shared PostgreSQL checkpoints and data migrations, distributed quotas, OIDC and secret provisioning before scaling the API or serving production data.
