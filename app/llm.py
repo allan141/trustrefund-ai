@@ -55,11 +55,13 @@ def embedding_model_name() -> str:
 
 def create_llm(**options):
     from langchain_google_genai import ChatGoogleGenerativeAI
+    from app.telemetry import ModelTelemetry
 
     endpoint, key = model_settings()
     return ChatGoogleGenerativeAI(
         model=chat_model_name(), google_api_key=key, base_url=endpoint,
         timeout=options.pop("timeout", 30), max_retries=options.pop("max_retries", 2),
+        callbacks=[*options.pop("callbacks", []), ModelTelemetry()],
         vertexai=False,
         temperature=options.pop("temperature", 0), **options,
     )

@@ -2,7 +2,8 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
+from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 
@@ -54,3 +55,32 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(self.client.put(path, json=body, headers=headers).json(), {"status": "rejected"})
         self.assertEqual(self.client.get("/security/approvals", headers=headers).json(), [])
         self.assertEqual(self.client.put(path.removesuffix("/reject"), json=body, headers=headers).status_code, 404)
+
+    def test_explicit_closure_clears_only_the_callers_checkpoint_without_model(self):
+        headers = self.credentials("alpha", "owner", "operator", "chat:run")
+        with patch("app.main.graph.ainvoke", new_callable=AsyncMock) as graph, \
+             patch("app.main.checkpointer.adelete_thread", new_callable=AsyncMock) as delete:
+            for message in ("quero encerrar a conversa.", "Não preciso de mais nada."):
+                response = self.client.post("/chat", headers=headers, json={"session_id": "shared", "mensagem": message})
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.headers["X-Conversation-Closed"], "true")
+                self.assertIsNone(response.json()["decisao"])
+                self.assertIn("Conversa encerrada", response.json()["resposta"])
+            graph.assert_not_awaited()
+            self.assertEqual(delete.await_args_list[0].args, ('["alpha","owner","shared"]',))
+            self.assertEqual(delete.await_args_list[1].args, delete.await_args_list[0].args)
+
+    def test_resubmitted_finalized_attachment_has_no_second_decision(self):
+        headers = self.credentials("alpha", "owner", "operator", "chat:run")
+        attachment = {"filename": "fixture.pdf", "mime_type": "application/pdf", "base64": "c3ludGhldGlj"}
+        state = SimpleNamespace(values={"decisao": "APROVADO", "anexo_atual": attachment})
+        with patch("app.main.graph.aget_state", new=AsyncMock(return_value=state)) as checkpoint, \
+             patch("app.main.graph.ainvoke", new_callable=AsyncMock) as graph:
+            reply = self.client.post("/chat", headers=headers, json={
+                "session_id": "shared", "mensagem": "Reenvio do comprovante", "anexo": attachment,
+            })
+        self.assertEqual(reply.status_code, 200)
+        self.assertIsNone(reply.json()["decisao"])
+        self.assertIsNone(reply.json()["valor_reembolso_brl"])
+        self.assertEqual(checkpoint.await_args.args[0]["configurable"]["thread_id"], '["alpha","owner","shared"]')
+        graph.assert_not_awaited()

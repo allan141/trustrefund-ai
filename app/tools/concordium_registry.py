@@ -10,6 +10,7 @@ import anyio
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 from pydantic import BaseModel, ValidationError
+from app.telemetry import measured
 
 ENDPOINT = "https://agent-registry-mcp.concordium.com/mcp"
 NETWORK = "testnet"
@@ -46,6 +47,7 @@ async def _read_tool(
     return payload
 
 
+@measured("dependency", "concordium_registry_mcp")
 async def call_registry_tool(tool: str, **arguments) -> dict | None:
     """Only allow Testnet reads and pure payload builders."""
     if tool not in {

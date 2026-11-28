@@ -23,6 +23,7 @@ from typing_extensions import TypedDict
 
 from app.schemas import Decision
 from app.security import Principal, require
+from app.telemetry import measured
 from app.tools.agent_trust import TrustedIdentity, check_trust
 
 DOMAIN = b"TrustRefund AI audit commitment v1\0"
@@ -295,6 +296,7 @@ def attach_receipt(event_id: UUID, receipt: ReceiptRequest,
     return db.attach(event_id, receipt.transaction_hash)
 
 
+@measured("dependency", "concordium_testnet_node")
 async def read_receipt(tx_hash: str) -> dict:
     verifier = Path(__file__).resolve().parents[1] / "audit-chain" / "receipt.mjs"
     try:

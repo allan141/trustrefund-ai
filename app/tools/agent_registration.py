@@ -11,8 +11,10 @@ import httpx
 
 from app.tools.agent_cards import validate_owner, validate_uri, verify_card_bytes, write_versioned
 from app.tools.concordium_registry import CONTRACT, NETWORK, _confirm_contract, call_registry_tool
+from app.telemetry import measured
 
 
+@measured("dependency", "agent_card")
 async def fetch_card(uri: str) -> bytes:
     """Fetch the exact bytes from an operator-configured HTTPS URL."""
     validate_uri(uri)

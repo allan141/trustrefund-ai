@@ -8,6 +8,8 @@ from __future__ import annotations
 from decimal import Decimal, InvalidOperation
 import json
 import os
+import re
+import unicodedata
 from typing import Annotated
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -28,7 +30,8 @@ from app.llm import ModelUnavailable, load_environment
 from app import audit, payments, workspace
 from app.security import Principal, access_store, current_principal, require
 from app.request_limits import BodyLimit
-from app.tools.mcp import open_protocol
+from app.telemetry import RequestTelemetry
+from app.tools.mcp import InsurerUnavailable, open_protocol
 from app.schemas import (
     ChatRequest,
     ChatResponse,
@@ -57,8 +60,9 @@ for origin in origins:
 app.add_middleware(
     CORSMiddleware, allow_origins=origins, allow_methods=["GET", "POST", "PUT"],
     allow_headers=["Authorization", "Content-Type", "X-Audit-Operation-Id", "Idempotency-Key", "Payment-Signature"],
-    expose_headers=["X-Audit-Event-Id", "Payment-Required", "Payment-Response"],
+    expose_headers=["X-Audit-Event-Id", "X-Conversation-Closed", "X-Request-Id", "Payment-Required", "Payment-Response"],
 )
+app.add_middleware(RequestTelemetry)
 
 
 @app.exception_handler(RequestValidationError)
@@ -68,6 +72,18 @@ async def validation_error(_request: Request, _error: RequestValidationError):
 
 # Track sessions for the instance-wide reset endpoint.
 _active_sessions: dict[str, set[str]] = {}
+
+_CLOSE_MESSAGES = {
+    "quero encerrar a conversa", "encerrar a conversa", "pode encerrar a conversa",
+    "quero finalizar a conversa", "nao preciso de mais nada", "nao preciso de mais ajuda",
+    "end this conversation", "i don't need anything else",
+}
+
+
+def _requests_closure(message: str) -> bool:
+    normalized = unicodedata.normalize("NFKD", message.casefold())
+    unaccented = "".join(char for char in normalized if not unicodedata.combining(char))
+    return re.sub(r"\s+", " ", unaccented.strip().rstrip(".!?").strip()) in _CLOSE_MESSAGES
 
 
 def _optional_decimal(
@@ -132,13 +148,20 @@ async def chat(
 ) -> ChatResponse:
 
     response.headers["Cache-Control"] = "no-store"
+    thread_id = json.dumps([principal.tenant, principal.subject, req.session_id], separators=(",", ":"))
+    if req.anexo is None and _requests_closure(req.mensagem):
+        await checkpointer.adelete_thread(thread_id)
+        if sessions := _active_sessions.get(principal.tenant):
+            sessions.discard(thread_id)
+        response.headers["X-Conversation-Closed"] = "true"
+        return ChatResponse(resposta="Conversa encerrada. Se precisar de ajuda novamente, inicie uma nova sessão.")
+
     if audit_operation is not None:
         if "audit:create" not in principal.scopes:
             raise HTTPException(403, "Permission denied.")
         audit_store = await anyio.to_thread.run_sync(audit.store, response, principal)
         identity, rules_version = await audit.audit_context()
 
-    thread_id = json.dumps([principal.tenant, principal.subject, req.session_id], separators=(",", ":"))
     _active_sessions.setdefault(principal.tenant, set()).add(thread_id)
 
     config = {
@@ -146,6 +169,16 @@ async def chat(
             "thread_id": thread_id,
         }
     }
+
+    if req.anexo is not None:
+        prior = (await graph.aget_state(config)).values
+        previous = prior.get("anexo_atual") or {}
+        if prior.get("decisao") in {Decision.APROVADO, Decision.APROVADO_PARCIAL, Decision.NEGADO} and (
+            previous.get("base64") == req.anexo.base64
+        ):
+            return ChatResponse(
+                resposta="Este comprovante já foi analisado nesta conversa. O reenvio não abre um novo pedido.",
+            )
 
     # Estes campos pertencem SOMENTE ao turno atual.
     # Precisam ser sobrescritos para não reutilizarmos
@@ -181,7 +214,7 @@ async def chat(
     context = current_principal.set(principal)
     try:
         estado_final = await graph.ainvoke(entrada, config=config)
-    except ModelUnavailable:
+    except (ModelUnavailable, InsurerUnavailable):
         raise HTTPException(503, "O serviço de análise está temporariamente indisponível.") from None
     finally:
         current_principal.reset(context)

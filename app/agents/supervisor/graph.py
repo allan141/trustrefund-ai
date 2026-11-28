@@ -27,6 +27,7 @@ from app.tools.mcp import (
     open_protocol,
     get_claim_history,
 )
+from app.telemetry import measured
 
 
 # ==================================================
@@ -1868,24 +1869,24 @@ builder = StateGraph(
 # Supervisor
 builder.add_node(
     "supervisor",
-    supervisor,
+    measured("agent", "supervisor")(supervisor),
 )
 
 
 # Exatamente três subagentes
 builder.add_node(
     "ag_triagem",
-    run_triage_agent,
+    measured("agent", "triage")(run_triage_agent),
 )
 
 builder.add_node(
     "ag_documento",
-    run_document_agent,
+    measured("agent", "document")(run_document_agent),
 )
 
 builder.add_node(
     "ag_normas",
-    run_policy_agent,
+    measured("agent", "policy")(run_policy_agent),
 )
 
 

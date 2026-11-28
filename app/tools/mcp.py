@@ -5,14 +5,20 @@ import hashlib
 import os
 from typing import Any
 
+import anyio
 import httpx
 
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 from app.tools.agent_trust import require_protocol_identity
 from app.security import access_store, insurer_principal
+from app.telemetry import span
 
 READ_TOOLS = {"consultar_beneficiario", "consultar_historico"}
+
+
+class InsurerUnavailable(RuntimeError):
+    """The insurer did not return a trustworthy response."""
 
 
 class ProtocolApprovalRequired(PermissionError):
@@ -51,6 +57,30 @@ async def _call_tool(
         access_store().consume_approval(principal, approval_id, digest)
     else:
         raise PermissionError("Insurer tool is not allowlisted.")
+    with span("mcp", nome):
+        try:
+            with anyio.fail_after(12):
+                return await _exchange(nome, argumentos)
+        except Exception:
+            raise InsurerUnavailable("Insurer response unavailable.") from None
+
+
+def _parse_response(result, tool: str, card: str) -> dict:
+    if result.isError:
+        raise ValueError("Insurer returned a tool error.")
+    data = getattr(result, "structuredContent", None)
+    if data is None and len(result.content) == 1:
+        data = json.loads(getattr(result.content[0], "text", ""))
+    if not isinstance(data, dict) or data.get("carteirinha") != card:
+        raise ValueError("Insurer response does not match the requested record.")
+    if tool == "consultar_historico" and (
+        not isinstance(data.get("pedidos"), list) or not all(isinstance(row, dict) for row in data["pedidos"])
+    ):
+        raise ValueError("Invalid insurer history.")
+    return data
+
+
+async def _exchange(nome: str, argumentos: dict[str, Any]) -> dict:
     url, token = _config()
 
     headers = {
@@ -75,28 +105,7 @@ async def _call_tool(
                     argumentos,
                 )
 
-    if resultado.isError:
-        raise RuntimeError(
-            f"Insurer tool {nome} failed."
-        )
-
-    # Se o MCP retornar conteúdo estruturado, preferimos ele.
-    structured = getattr(resultado, "structuredContent", None)
-    if structured:
-        return structured
-
-    if not resultado.content:
-        return {}
-
-    item = resultado.content[0]
-    texto = getattr(item, "text", None)
-
-    if texto is None:
-        raise RuntimeError(
-            f"Unexpected response from insurer tool {nome}."
-        )
-
-    return json.loads(texto)
+    return _parse_response(resultado, nome, argumentos["carteirinha"])
 
 
 async def get_beneficiary(

@@ -12,6 +12,7 @@ from llama_index.core import (
 )
 from app.rag.reranker import DeterministicReranker
 from app.rag.corpus import verify_corpus
+from app.telemetry import measured, span
 
 from llama_index.core.retrievers import QueryFusionRetriever
 from llama_index.core.retrievers.fusion_retriever import FUSION_MODES
@@ -30,6 +31,12 @@ from app.llm import (
 
 ROOT = Path(__file__).resolve().parents[2]
 DIR_STORAGE = ROOT / "storage"
+
+
+class MeasuredEmbedding(LangchainEmbedding):
+    @measured("model", "gemini_embedding")
+    def _get_query_embedding(self, query: str):
+        return super()._get_query_embedding(query)
 
 
 class HybridRetriever:
@@ -58,7 +65,7 @@ class HybridRetriever:
         ):
             raise RuntimeError("The RAG index does not match the authorized corpus and provider.")
 
-        embeddings = LangchainEmbedding(create_embeddings())
+        embeddings = MeasuredEmbedding(create_embeddings())
 
         storage_context = StorageContext.from_defaults(
             persist_dir=str(index_directory)
@@ -97,10 +104,9 @@ class HybridRetriever:
         self.reranker = DeterministicReranker(
             top_n=5
         )
+    @measured("rag", "retrieve_hybrid")
     def retrieve(self, query: str):
-        candidates = self.fusion.retrieve(query)
-
-        return self.reranker.rerank(
-            query,
-            candidates,
-        )
+        with span("rag", "rank_fusion"):
+            candidates = self.fusion.retrieve(query)
+        with span("rag", "rerank"):
+            return self.reranker.rerank(query, candidates)

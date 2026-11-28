@@ -28,5 +28,6 @@ venv/
 /frontend/test-results/
 /frontend/playwright-report/
 /frontend-local/
+/evaluation-local/
 PHASE_*_REPORT.md
 docs/PHASE_*_NEXT_STEPS.md

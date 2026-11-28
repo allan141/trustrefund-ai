@@ -5,7 +5,7 @@ import { Empty, ErrorNotice, Pill, errorText, shorten } from './ui';
 
 type Common = { api: Api; profile: Profile };
 type Turn = { prompt: string; result?: ChatResult; auditId?: string };
-export type Session = { id: string; turns: Turn[] };
+export type Session = { id: string; turns: Turn[]; closed?: boolean };
 const freshSession = (): Session => ({ id: crypto.randomUUID(), turns: [] });
 
 async function attachment(file: File) {
@@ -33,7 +33,7 @@ export function Assistant({ api, profile, sessions, update }: Common & {
   const [busy, setBusy] = useState(false);
   const active = sessions.find(item => item.id === selected);
   async function send() {
-    if ((!message.trim() && !file) || busy) return;
+    if ((!message.trim() && !file) || busy || active?.closed) return;
     const session = active ?? freshSession();
     setBusy(true); setError('');
     try {
@@ -43,9 +43,10 @@ export function Assistant({ api, profile, sessions, update }: Common & {
         body: json({ session_id: session.id, mensagem: message, anexo }) });
       const turn = { prompt: message || 'Document submitted', result: response.data,
         auditId: response.headers.get('X-Audit-Event-Id') || undefined };
+      const closed = response.headers.get('X-Conversation-Closed') === 'true';
       update(current => {
         const previous = current.find(item => item.id === session.id) ?? session;
-        return [{ ...previous, turns: [...previous.turns, turn] }, ...current.filter(item => item.id !== session.id)];
+        return [{ ...previous, closed, turns: [...previous.turns, turn] }, ...current.filter(item => item.id !== session.id)];
       });
       select(session.id); setMessage(''); setFile(undefined); setFormKey(key => key + 1);
     } catch (error) { setError(errorText(error)); } finally { setBusy(false); }
@@ -69,6 +70,7 @@ export function Assistant({ api, profile, sessions, update }: Common & {
         </div></div>}
       </div>)}</div>
       {error && <ErrorNotice message={error}/>}
+      {active?.closed ? <p role="status">Conversation closed. Choose New session to continue.</p> :
       <form className="composer" onSubmit={event => { event.preventDefault(); void send(); }}>
         <label>Message<textarea rows={3} maxLength={8000} value={message} onChange={event => setMessage(event.target.value)} placeholder="Ask about a synthetic claim…" /></label>
         <div className="actions composer-actions"><label className="file-label"><Paperclip size={16}/> Attach document
@@ -77,7 +79,7 @@ export function Assistant({ api, profile, sessions, update }: Common & {
           <button disabled={busy || (!message.trim() && !file)}>{busy ? 'Analyzing…' : 'Send message'} <Send size={15}/></button>
         </div>
         {profile.scopes.includes('audit:create') && <label className="checkbox"><input type="checkbox" checked={audit} onChange={event => setAudit(event.target.checked)}/> Record a decision audit</label>}
-      </form>
+      </form>}
     </section>
   </div>;
 }
