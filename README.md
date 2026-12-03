@@ -2,6 +2,13 @@
 
 TrustRefund AI is a Portuguese-language healthcare reimbursement assistant. FastAPI exposes conversational endpoints, and LangGraph coordinates triage, document processing, policy retrieval, deterministic calculations, and referral for human review. Retrieval combines LlamaIndex vectors, BM25, reciprocal rank fusion, and deterministic reranking.
 
+## Dashboard Preview
+
+<p align="center">
+  <img src="docs/images/dashboard.png" alt="TrustRefund AI Overview dashboard in dark mode with synthetic demonstration data" width="100%">
+</p>
+<p align="center"><em>Overview dashboard with synthetic demonstration data.</em></p>
+
 ## Local development
 
 Use Python 3.11 and Docker Compose. Copy `.env.example` to `.env` and set `GEMINI_API_KEY` from a free-tier Gemini project. This key is accepted only for Google's official endpoint. Build an authorized index before starting the agent. [Google Gemini API documentation](https://ai.google.dev/gemini-api/docs)
