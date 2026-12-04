@@ -28,6 +28,16 @@ class ProtocolApprovalRequired(PermissionError):
         self.digest = digest
 
 
+def _timeout_seconds() -> float:
+    try:
+        value = float(os.getenv("TRUSTREFUND_MCP_TIMEOUT_SECONDS", "12"))
+    except ValueError as error:
+        raise RuntimeError("TRUSTREFUND_MCP_TIMEOUT_SECONDS must be numeric.") from error
+    if not 1 <= value <= 120:
+        raise RuntimeError("TRUSTREFUND_MCP_TIMEOUT_SECONDS must be between 1 and 120.")
+    return value
+
+
 def _config() -> tuple[str, str]:
     url = os.getenv("MCP_OPERADORA_URL", "").strip()
     token = os.getenv("MCP_OPERADORA_TOKEN", "").strip()
@@ -59,7 +69,7 @@ async def _call_tool(
         raise PermissionError("Insurer tool is not allowlisted.")
     with span("mcp", nome):
         try:
-            with anyio.fail_after(12):
+            with anyio.fail_after(_timeout_seconds()):
                 return await _exchange(nome, argumentos)
         except Exception:
             raise InsurerUnavailable("Insurer response unavailable.") from None
@@ -87,7 +97,7 @@ async def _exchange(nome: str, argumentos: dict[str, Any]) -> dict:
         "Authorization": f"Bearer {token}",
     }
 
-    async with httpx.AsyncClient(headers=headers) as http_client:
+    async with httpx.AsyncClient(headers=headers, timeout=_timeout_seconds()) as http_client:
         async with streamable_http_client(
             url,
             http_client=http_client,

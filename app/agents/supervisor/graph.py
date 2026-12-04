@@ -1931,3 +1931,11 @@ builder.add_edge(
 graph = builder.compile(
     checkpointer=checkpointer,
 )
+
+
+def configure_checkpointer(value):
+    """Recompile the application graph with the process-shared checkpointer."""
+    global checkpointer, graph
+    checkpointer = value
+    graph = builder.compile(checkpointer=value)
+    return graph, checkpointer

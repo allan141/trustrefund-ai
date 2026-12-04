@@ -14,13 +14,16 @@ import time
 from contextlib import closing
 from contextvars import ContextVar
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated
 from uuid import uuid4
 
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+
+from app.database import configured_database_url, ensure_tenant, postgres_configured
+from app.database import connect as database_connect
 
 ROLES = {
     "administrator": frozenset({"sessions:reset"}),
@@ -52,36 +55,55 @@ current_principal: ContextVar[Principal | None] = ContextVar("current_principal"
 
 def security_event(event: str, outcome: str) -> None:
     logger.info("%s", json.dumps({
-        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "timestamp": datetime.now(UTC).isoformat(),
         "event": event,
         "outcome": outcome,
     }, separators=(",", ":")))
 
 
 class AccessStore:
-    def __init__(self, path: Path):
+    def __init__(self, path: Path | None):
         self.path = path
-        path.parent.mkdir(parents=True, exist_ok=True)
+        if path is not None:
+            path.parent.mkdir(parents=True, exist_ok=True)
         with closing(self.connect()) as db:
             db.execute("PRAGMA journal_mode=WAL")
-            db.executescript(
-                """CREATE TABLE IF NOT EXISTS credentials (
+            if not postgres_configured():
+                db.executescript(
+                    """CREATE TABLE IF NOT EXISTS tenants (
+                   id TEXT PRIMARY KEY, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+                   CREATE TABLE IF NOT EXISTS credentials (
                    id TEXT PRIMARY KEY, digest TEXT UNIQUE NOT NULL, tenant TEXT NOT NULL,
                    subject TEXT NOT NULL, role TEXT NOT NULL, scopes TEXT NOT NULL,
-                   expires INTEGER NOT NULL, revoked INTEGER NOT NULL DEFAULT 0);
+                   expires INTEGER NOT NULL, revoked INTEGER NOT NULL DEFAULT 0,
+                   FOREIGN KEY (tenant) REFERENCES tenants(id) ON DELETE RESTRICT);
                    CREATE TABLE IF NOT EXISTS counters (
                    tenant TEXT NOT NULL, subject TEXT NOT NULL, window INTEGER NOT NULL,
                    bucket TEXT NOT NULL, count INTEGER NOT NULL,
-                   PRIMARY KEY(tenant,subject,window,bucket));
+                   PRIMARY KEY(tenant,subject,window,bucket),
+                   FOREIGN KEY (tenant) REFERENCES tenants(id) ON DELETE CASCADE);
                    CREATE TABLE IF NOT EXISTS approvals (
                    id TEXT PRIMARY KEY, tenant TEXT NOT NULL, requester TEXT NOT NULL,
-                   payload_digest TEXT NOT NULL, expires INTEGER NOT NULL, state TEXT NOT NULL);"""
-            )
+                   payload_digest TEXT NOT NULL, expires INTEGER NOT NULL, state TEXT NOT NULL,
+                   FOREIGN KEY (tenant) REFERENCES tenants(id) ON DELETE CASCADE);
+                   CREATE TABLE IF NOT EXISTS workspace_claims (
+                   tenant TEXT NOT NULL, subject TEXT NOT NULL, session TEXT NOT NULL,
+                   updated_at TEXT NOT NULL, snapshot TEXT NOT NULL,
+                   PRIMARY KEY(tenant,subject,session),
+                   FOREIGN KEY (tenant) REFERENCES tenants(id) ON DELETE CASCADE);
+                   CREATE TABLE IF NOT EXISTS session_registry (
+                   tenant TEXT NOT NULL, subject TEXT NOT NULL, session_id TEXT NOT NULL,
+                   thread_id TEXT NOT NULL UNIQUE, updated_at TEXT NOT NULL,
+                   PRIMARY KEY(tenant,subject,session_id),
+                   FOREIGN KEY (tenant) REFERENCES tenants(id) ON DELETE CASCADE);"""
+                )
+                with closing(self.connect()) as db:
+                    db.execute("INSERT OR IGNORE INTO tenants(id) SELECT DISTINCT tenant FROM credentials")
+                    db.execute("CREATE INDEX IF NOT EXISTS ix_approvals_tenant_state_expiry ON approvals(tenant,state,expires)")
+                    db.execute("CREATE INDEX IF NOT EXISTS ix_session_registry_tenant_updated ON session_registry(tenant,updated_at)")
 
     def connect(self):
-        db = sqlite3.connect(self.path, timeout=5, isolation_level=None)
-        db.row_factory = sqlite3.Row
-        return db
+        return database_connect(self.path, timeout=5)
 
     def issue(self, tenant: str, subject: str, role: str, scopes: set[str], ttl: int,
               replace_id: str | None = None) -> tuple[str, str]:
@@ -94,6 +116,7 @@ class AccessStore:
         credential_id = str(uuid4())
         with closing(self.connect()) as db:
             db.execute("BEGIN IMMEDIATE")
+            ensure_tenant(db, tenant)
             if replace_id:
                 updated = db.execute(
                     """UPDATE credentials SET revoked=1
@@ -130,12 +153,21 @@ class AccessStore:
     def consume(self, principal: Principal, bucket: str, seconds: int, limit: int) -> None:
         window = int(time.time()) // seconds * seconds
         with closing(self.connect()) as db:
-            db.execute("DELETE FROM counters WHERE window<?", (window - 86400,))
-            count = db.execute(
-                """INSERT INTO counters VALUES (?,?,?,?,1)
-                   ON CONFLICT(tenant,subject,window,bucket) DO UPDATE SET count=count+1
-                   RETURNING count""", (principal.tenant, principal.subject, window, bucket),
-            ).fetchone()["count"]
+            ensure_tenant(db, principal.tenant)
+            if postgres_configured():
+                db.execute("DELETE FROM counters WHERE window_start<?", (window - 86400,))
+                count = db.execute(
+                    """INSERT INTO counters(tenant,subject,window_start,bucket,count) VALUES (?,?,?,?,1)
+                       ON CONFLICT(tenant,subject,window_start,bucket) DO UPDATE SET count=counters.count+1
+                       RETURNING count""", (principal.tenant, principal.subject, window, bucket),
+                ).fetchone()["count"]
+            else:
+                db.execute("DELETE FROM counters WHERE window<?", (window - 86400,))
+                count = db.execute(
+                    """INSERT INTO counters VALUES (?,?,?,?,1)
+                       ON CONFLICT(tenant,subject,window,bucket) DO UPDATE SET count=count+1
+                       RETURNING count""", (principal.tenant, principal.subject, window, bucket),
+                ).fetchone()["count"]
         if count > limit:
             security_event("quota", "denied")
             raise HTTPException(429, "Request limit exceeded.", headers={"Retry-After": str(seconds)})
@@ -144,6 +176,14 @@ class AccessStore:
         with closing(self.connect()) as db:
             db.execute("BEGIN IMMEDIATE")
             now = int(time.time())
+            if postgres_configured():
+                import hashlib
+
+                lock_key = int.from_bytes(hashlib.sha256(
+                    f"{principal.tenant}\0{principal.subject}\0{digest}".encode(),
+                ).digest()[:8], "big", signed=True)
+                db.execute("SELECT pg_advisory_xact_lock(?)", (lock_key,))
+            ensure_tenant(db, principal.tenant)
             active = db.execute(
                 """SELECT id,state FROM approvals WHERE tenant=? AND requester=? AND payload_digest=?
                    AND (expires>? OR state='consumed') ORDER BY expires DESC LIMIT 1""",
@@ -193,14 +233,36 @@ class AccessStore:
             raise HTTPException(404, "Pending approval not found.")
         security_event("protocol_approval", "success")
 
+    def register_session(self, principal: Principal, session_id: str, thread_id: str) -> None:
+        now = datetime.now(UTC).isoformat()
+        with closing(self.connect()) as db:
+            ensure_tenant(db, principal.tenant)
+            db.execute(
+                """INSERT INTO session_registry VALUES (?,?,?,?,?)
+                   ON CONFLICT(tenant,subject,session_id) DO UPDATE SET
+                   thread_id=excluded.thread_id,updated_at=excluded.updated_at""",
+                (principal.tenant, principal.subject, session_id, thread_id, now),
+            )
+
+    def active_sessions(self, tenant: str) -> list[str]:
+        with closing(self.connect()) as db:
+            return [row["thread_id"] for row in db.execute(
+                "SELECT thread_id FROM session_registry WHERE tenant=? ORDER BY updated_at",
+                (tenant,),
+            ).fetchall()]
+
+    def remove_session(self, tenant: str, thread_id: str) -> None:
+        with closing(self.connect()) as db:
+            db.execute("DELETE FROM session_registry WHERE tenant=? AND thread_id=?", (tenant, thread_id))
+
 
 def access_store() -> AccessStore:
     path = os.getenv("TRUSTREFUND_SECURITY_DB")
-    if not path:
+    if not path and not configured_database_url():
         raise HTTPException(503, "Access control is unavailable.")
     try:
-        return AccessStore(Path(path))
-    except (OSError, sqlite3.Error):
+        return AccessStore(Path(path) if path else None)
+    except (OSError, sqlite3.Error, ValueError, RuntimeError):
         raise HTTPException(503, "Access control is unavailable.") from None
 
 

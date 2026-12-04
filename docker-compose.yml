@@ -1,10 +1,42 @@
 services:
+  database:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: trustrefund
+      POSTGRES_USER: postgres
+      POSTGRES_HOST_AUTH_METHOD: trust
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - trustrefund-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d trustrefund"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks:
+      - database
+
+  migrate:
+    build: .
+    command: ["python", "-m", "app.tools.init_database"]
+    environment:
+      TRUSTREFUND_DATABASE_URL: postgresql+psycopg://postgres@database:5432/trustrefund?sslmode=disable
+    depends_on:
+      database:
+        condition: service_healthy
+    restart: "no"
+    networks:
+      - database
+
   dashboard:
     build: ./frontend
     depends_on:
       - agent
     ports:
       - "127.0.0.1:8080:8080"
+    networks:
+      - edge
 
   mcp:
     build: ./mcp
@@ -13,25 +45,82 @@ services:
       MCP_OPERADORA_DADOS: /data
     volumes:
       - ./scenarios:/data:ro
+    networks:
+      - agent
 
   agent:
     build: .
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--no-access-log"]
     depends_on:
-      - mcp
+      mcp:
+        condition: service_started
+      migrate:
+        condition: service_completed_successfully
     ports:
       - "127.0.0.1:8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)"]
+      interval: 10s
+      timeout: 4s
+      retries: 10
+      start_period: 30s
     env_file:
       - path: .env
         required: false
     environment:
       MCP_OPERADORA_URL: http://mcp:9000/mcp
       MCP_OPERADORA_TOKEN: ${MCP_OPERADORA_TOKEN:-}
-      TRUSTREFUND_SECURITY_DB: /srv/security-local/access.sqlite3
-      TRUSTREFUND_AUDIT_DIRECTORY: /srv/audit-local/tenants
+      TRUSTREFUND_DATABASE_URL: postgresql+psycopg://postgres@database:5432/trustrefund?sslmode=disable
+      TRUSTREFUND_DATABASE_POOL_SIZE: ${TRUSTREFUND_DATABASE_POOL_SIZE:-4}
       TRUSTREFUND_REFERENCE_DATE: ${TRUSTREFUND_REFERENCE_DATE:-}
+      TRUSTREFUND_ENVIRONMENT: ${TRUSTREFUND_ENVIRONMENT:-development}
+      TRUSTREFUND_GEMINI_TIMEOUT_SECONDS: ${TRUSTREFUND_GEMINI_TIMEOUT_SECONDS:-30}
+      TRUSTREFUND_MCP_TIMEOUT_SECONDS: ${TRUSTREFUND_MCP_TIMEOUT_SECONDS:-12}
+    networks:
+      - edge
+      - agent
+      - database
     volumes:
       - ${TRUSTREFUND_KNOWLEDGE_DIRECTORY:-./kb}:/srv/kb:ro
       - ${TRUSTREFUND_INDEX_DIRECTORY:-./storage}:/srv/storage:ro
-      - ./security-local:/srv/security-local
-      - ./audit-local:/srv/audit-local
-      - ./payments-local:/srv/payments-local
+    user: "10001:10001"
+
+  agent-second:
+    build: .
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--no-access-log"]
+    profiles: [distributed-test]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:8001:8000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      MCP_OPERADORA_URL: http://mcp:9000/mcp
+      MCP_OPERADORA_TOKEN: ${MCP_OPERADORA_TOKEN:-}
+      TRUSTREFUND_DATABASE_URL: postgresql+psycopg://postgres@database:5432/trustrefund?sslmode=disable
+      TRUSTREFUND_DATABASE_POOL_SIZE: ${TRUSTREFUND_DATABASE_POOL_SIZE:-4}
+      TRUSTREFUND_ENVIRONMENT: ${TRUSTREFUND_ENVIRONMENT:-development}
+      TRUSTREFUND_GEMINI_TIMEOUT_SECONDS: ${TRUSTREFUND_GEMINI_TIMEOUT_SECONDS:-30}
+      TRUSTREFUND_MCP_TIMEOUT_SECONDS: ${TRUSTREFUND_MCP_TIMEOUT_SECONDS:-12}
+      TRUSTREFUND_REFERENCE_DATE: ${TRUSTREFUND_REFERENCE_DATE:-}
+    networks:
+      - edge
+      - agent
+      - database
+    volumes:
+      - ${TRUSTREFUND_KNOWLEDGE_DIRECTORY:-./kb}:/srv/kb:ro
+      - ${TRUSTREFUND_INDEX_DIRECTORY:-./storage}:/srv/storage:ro
+    user: "10001:10001"
+
+volumes:
+  trustrefund-postgres-data:
+
+networks:
+  edge:
+  agent:
+    internal: true
+  database:
+    internal: true

@@ -22,6 +22,16 @@ class ModelUnavailable(RuntimeError):
     pass
 
 
+def _timeout_seconds(name: str, default: int) -> int:
+    try:
+        timeout = int(os.getenv(name, str(default)))
+    except ValueError as error:
+        raise ModelConfigurationError(f"{name} must be an integer between 1 and 120.") from error
+    if not 1 <= timeout <= 120:
+        raise ModelConfigurationError(f"{name} must be an integer between 1 and 120.")
+    return timeout
+
+
 def load_environment() -> None:
     env = ROOT / ".env"
     if not env.is_file():
@@ -60,7 +70,8 @@ def create_llm(**options):
     endpoint, key = model_settings()
     return ChatGoogleGenerativeAI(
         model=chat_model_name(), google_api_key=key, base_url=endpoint,
-        timeout=options.pop("timeout", 30), max_retries=options.pop("max_retries", 2),
+        timeout=options.pop("timeout", _timeout_seconds("TRUSTREFUND_GEMINI_TIMEOUT_SECONDS", 30)),
+        max_retries=options.pop("max_retries", 2),
         callbacks=[*options.pop("callbacks", []), ModelTelemetry()],
         vertexai=False,
         temperature=options.pop("temperature", 0), **options,
@@ -74,7 +85,9 @@ def create_embeddings(**options):
     return GoogleGenerativeAIEmbeddings(
         model=f"models/{embedding_model_name()}", google_api_key=key, base_url=endpoint,
         output_dimensionality=options.pop("output_dimensionality", EMBEDDING_DIMENSIONS),
-        client_args=options.pop("client_args", {"timeout": 30.0}),
+        client_args=options.pop(
+            "client_args", {"timeout": float(_timeout_seconds("TRUSTREFUND_GEMINI_TIMEOUT_SECONDS", 30))},
+        ),
         vertexai=False,
         **options,
     )

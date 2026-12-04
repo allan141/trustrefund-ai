@@ -8,11 +8,10 @@ import json
 import os
 import re
 import secrets
-import sqlite3
-from subprocess import CalledProcessError
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
+from subprocess import CalledProcessError  # nosec B404
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
@@ -21,6 +20,13 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from typing_extensions import TypedDict
 
+from app.database import (
+    configured_database_url,
+    ensure_tenant,
+    integrity_error,
+    postgres_configured,
+)
+from app.database import connect as database_connect
 from app.schemas import Decision
 from app.security import Principal, require
 from app.telemetry import measured
@@ -107,23 +113,28 @@ def commitment(event: dict, opening: str) -> str:
 class AuditStore:
     """Persist records and compare-and-set transitions independently of API workers."""
 
-    def __init__(self, path: Path):
+    def __init__(self, path: Path | None, tenant: str = "local"):
         self.path = path
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with closing(self.connect()) as db:
-            db.execute("PRAGMA journal_mode=WAL")
-            db.execute(
-                """CREATE TABLE IF NOT EXISTS audit (
-                   id TEXT PRIMARY KEY, operation TEXT UNIQUE NOT NULL,
-                   fingerprint TEXT NOT NULL, event TEXT NOT NULL, opening TEXT NOT NULL,
-                   commitment TEXT UNIQUE NOT NULL, state TEXT NOT NULL,
-                   transaction_hash TEXT UNIQUE)"""
-            )
+        self.tenant = tenant
+        self.shared = postgres_configured()
+        if path is not None:
+            path.parent.mkdir(parents=True, exist_ok=True)
+        if self.shared:
+            with closing(self.connect()) as db:
+                ensure_tenant(db, tenant)
+        else:
+            with closing(self.connect()) as db:
+                db.execute("PRAGMA journal_mode=WAL")
+                db.execute(
+                    """CREATE TABLE IF NOT EXISTS audit (
+                       id TEXT PRIMARY KEY, operation TEXT UNIQUE NOT NULL,
+                       fingerprint TEXT NOT NULL, event TEXT NOT NULL, opening TEXT NOT NULL,
+                       commitment TEXT UNIQUE NOT NULL, state TEXT NOT NULL,
+                       transaction_hash TEXT UNIQUE);"""
+                )
 
     def connect(self):
-        db = sqlite3.connect(self.path, timeout=10, isolation_level=None)
-        db.row_factory = sqlite3.Row
-        return db
+        return database_connect(self.path, timeout=10)
 
     def create(self, request: AuditRequest, identity: TrustedIdentity, rules_version: str) -> AuditRecord:
         facts = {
@@ -137,17 +148,29 @@ class AuditStore:
         event_id = str(uuid4())
         event = {
             **facts, "schema_version": 1, "event_id": event_id,
-            "timestamp": datetime.now(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z"),
+            "timestamp": datetime.now(UTC).isoformat(timespec="microseconds").replace("+00:00", "Z"),
         }
         opening = secrets.token_hex(32)
         with closing(self.connect()) as db:
-            db.execute(
-                """INSERT INTO audit VALUES (?, ?, ?, ?, ?, ?, 'awaiting_signature', NULL)
-                   ON CONFLICT(operation) DO NOTHING""",
-                (event_id, str(request.operation_id), serialized, canonical_json(event).decode(),
-                 opening, commitment(event, opening)),
-            )
-            row = db.execute("SELECT * FROM audit WHERE operation=?", (str(request.operation_id),)).fetchone()
+            if self.shared:
+                db.execute(
+                    """INSERT INTO audit
+                       (id,tenant,operation,fingerprint,event,opening,commitment,state,transaction_hash,created_at)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, 'awaiting_signature', NULL, ?)
+                       ON CONFLICT(tenant,operation) DO NOTHING""",
+                    (event_id, self.tenant, str(request.operation_id), serialized, canonical_json(event).decode(),
+                     opening, commitment(event, opening), event["timestamp"]),
+                )
+                row = db.execute("SELECT * FROM audit WHERE tenant=? AND operation=?",
+                                 (self.tenant, str(request.operation_id))).fetchone()
+            else:
+                db.execute(
+                    """INSERT INTO audit VALUES (?, ?, ?, ?, ?, ?, 'awaiting_signature', NULL)
+                       ON CONFLICT(operation) DO NOTHING""",
+                    (event_id, str(request.operation_id), serialized, canonical_json(event).decode(),
+                     opening, commitment(event, opening)),
+                )
+                row = db.execute("SELECT * FROM audit WHERE operation=?", (str(request.operation_id),)).fetchone()
         if row["fingerprint"] != serialized:
             raise HTTPException(409, "Operation ID already belongs to different audit facts.")
         return self.record(row)
@@ -161,17 +184,30 @@ class AuditStore:
 
     def get(self, event_id: UUID) -> AuditRecord:
         with closing(self.connect()) as db:
-            row = db.execute("SELECT * FROM audit WHERE id=?", (str(event_id),)).fetchone()
+            if self.shared:
+                row = db.execute("SELECT * FROM audit WHERE tenant=? AND id=?",
+                                 (self.tenant, str(event_id))).fetchone()
+            else:
+                row = db.execute("SELECT * FROM audit WHERE id=?", (str(event_id),)).fetchone()
         return self.record(row)
 
     def attach(self, event_id: UUID, tx_hash: str) -> AuditRecord:
         try:
             with closing(self.connect()) as db:
-                db.execute(
-                    """UPDATE audit SET transaction_hash=?, state='submitted'
-                       WHERE id=? AND state='awaiting_signature'""", (tx_hash, str(event_id)),
-                )
-        except sqlite3.IntegrityError:
+                if self.shared:
+                    db.execute(
+                        """UPDATE audit SET transaction_hash=?, state='submitted'
+                           WHERE tenant=? AND id=? AND state='awaiting_signature'""",
+                        (tx_hash, self.tenant, str(event_id)),
+                    )
+                else:
+                    db.execute(
+                        """UPDATE audit SET transaction_hash=?, state='submitted'
+                           WHERE id=? AND state='awaiting_signature'""", (tx_hash, str(event_id)),
+                    )
+        except Exception as error:
+            if not integrity_error(error):
+                raise
             raise HTTPException(409, "Transaction already belongs to an audit record.") from None
         current = self.get(event_id)
         if current.transaction_hash != tx_hash:
@@ -180,21 +216,37 @@ class AuditStore:
 
     def resolve(self, event_id: UUID, tx_hash: str, state: str) -> AuditRecord:
         with closing(self.connect()) as db:
-            db.execute("UPDATE audit SET state=? WHERE id=? AND transaction_hash=? AND state='submitted'",
-                       (state, str(event_id), tx_hash))
+            if self.shared:
+                db.execute("UPDATE audit SET state=? WHERE tenant=? AND id=? AND transaction_hash=? AND state='submitted'",
+                           (state, self.tenant, str(event_id), tx_hash))
+            else:
+                db.execute("UPDATE audit SET state=? WHERE id=? AND transaction_hash=? AND state='submitted'",
+                           (state, str(event_id), tx_hash))
         return self.get(event_id)
 
     def pending(self, limit: int, after: UUID | None) -> list[UUID]:
         with closing(self.connect()) as db:
-            rows = db.execute(
-                "SELECT id FROM audit WHERE state='submitted' AND id>? ORDER BY id LIMIT ?",
-                (str(after) if after else "", limit),
-            ).fetchall()
+            if self.shared:
+                rows = db.execute(
+                    "SELECT id FROM audit WHERE tenant=? AND state='submitted' AND id>? ORDER BY id LIMIT ?",
+                    (self.tenant, str(after) if after else "", limit),
+                ).fetchall()
+            else:
+                rows = db.execute(
+                    "SELECT id FROM audit WHERE state='submitted' AND id>? ORDER BY id LIMIT ?",
+                    (str(after) if after else "", limit),
+                ).fetchall()
         return [UUID(row["id"]) for row in rows]
 
     def summaries(self) -> list[dict]:
         with closing(self.connect()) as db:
-            rows = db.execute("SELECT id,event,state,commitment,transaction_hash FROM audit ORDER BY rowid DESC LIMIT 100")
+            if self.shared:
+                rows = db.execute(
+                    "SELECT id,event,state,commitment,transaction_hash FROM audit "
+                    "WHERE tenant=? ORDER BY created_at DESC,id DESC LIMIT 100", (self.tenant,),
+                )
+            else:
+                rows = db.execute("SELECT id,event,state,commitment,transaction_hash FROM audit ORDER BY rowid DESC LIMIT 100")
             return [{"event_id": row["id"], "state": row["state"], "commitment": row["commitment"],
                      "transaction_hash": row["transaction_hash"], "timestamp": json.loads(row["event"])["timestamp"]}
                     for row in rows]
@@ -221,14 +273,16 @@ async def verify_identity(identity: TrustedIdentity) -> None:
 
 def store(response: Response, principal: Principal) -> AuditStore:
     response.headers["Cache-Control"] = "no-store"
+    if configured_database_url():
+        return AuditStore(None, tenant=principal.tenant)
     directory = os.getenv("TRUSTREFUND_AUDIT_DIRECTORY")
     if not directory:
         raise HTTPException(503, "Audit storage is unavailable.")
-    return AuditStore(Path(directory) / f"{principal.tenant}.sqlite3")
+    return AuditStore(Path(directory) / f"{principal.tenant}.sqlite3", tenant=principal.tenant)
 
 
 def tenant_storage(scope: str):
-    def dependency(response: Response, principal: Principal = Depends(require(scope))):
+    def dependency(response: Response, principal: Principal = Depends(require(scope))):  # noqa: B008 - FastAPI dependency factory
         return store(response, principal)
     return dependency
 

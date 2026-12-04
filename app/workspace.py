@@ -2,12 +2,13 @@
 
 import json
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Response
 
 from app.audit import is_evidence_reference
+from app.database import ensure_tenant, postgres_configured
 from app.schemas import ChatResponse
 from app.security import Principal, access_store, require
 
@@ -16,12 +17,14 @@ router = APIRouter(prefix="/workspace/v1", tags=["workspace"])
 
 def claim_connection():
     db = access_store().connect()
-    db.execute(
-        """CREATE TABLE IF NOT EXISTS workspace_claims (
-            tenant TEXT NOT NULL, subject TEXT NOT NULL, session TEXT NOT NULL,
-            updated_at TEXT NOT NULL, snapshot TEXT NOT NULL,
-            PRIMARY KEY (tenant, subject, session))"""
-    )
+    if not postgres_configured():
+        db.execute(
+            """CREATE TABLE IF NOT EXISTS workspace_claims (
+                tenant TEXT NOT NULL, subject TEXT NOT NULL, session TEXT NOT NULL,
+                updated_at TEXT NOT NULL, snapshot TEXT NOT NULL,
+                PRIMARY KEY (tenant, subject, session),
+                FOREIGN KEY (tenant) REFERENCES tenants(id) ON DELETE CASCADE)"""
+        )
     return db
 
 
@@ -33,11 +36,12 @@ def record_claim(principal: Principal, session: str, result: ChatResponse) -> No
     )
     snapshot["regras_aplicadas"] = [ref for ref in result.regras_aplicadas if is_evidence_reference(ref)]
     with closing(claim_connection()) as db:
+        ensure_tenant(db, principal.tenant)
         db.execute(
             """INSERT INTO workspace_claims VALUES (?,?,?,?,?)
                ON CONFLICT(tenant,subject,session) DO UPDATE SET
                updated_at=excluded.updated_at,snapshot=excluded.snapshot""",
-            (principal.tenant, principal.subject, session, datetime.now(timezone.utc).isoformat(),
+            (principal.tenant, principal.subject, session, datetime.now(UTC).isoformat(),
              json.dumps(snapshot)),
         )
 

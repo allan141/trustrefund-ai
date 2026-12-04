@@ -4,20 +4,35 @@ COPY audit-chain/package.json audit-chain/package-lock.json ./
 RUN npm ci --omit=dev
 COPY audit-chain/receipt.mjs audit-chain/testnet.js ./
 
+FROM python:3.11-slim AS python_dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends gcc python3-dev \
+    && rm -rf /var/lib/apt/lists/*
+COPY requirements.txt /tmp/requirements.txt
+RUN python -m venv /opt/venv \
+    && /opt/venv/bin/python -m pip install --no-cache-dir --upgrade pip==26.3 \
+    && /opt/venv/bin/python -m pip install --no-cache-dir -r /tmp/requirements.txt
+
 FROM python:3.11-slim
 
-# OCR support and build tools for the BM25 stemming dependency.
+# OCR runtime support. Compiler and headers remain in the dependency build stage.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        poppler-utils tesseract-ocr tesseract-ocr-por gcc python3-dev \
-    && rm -rf /var/lib/apt/lists/*
+        poppler-utils tesseract-ocr tesseract-ocr-por \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --gid 10001 trustrefund \
+    && useradd --uid 10001 --gid trustrefund --create-home --home-dir /home/trustrefund --shell /usr/sbin/nologin trustrefund
 
 WORKDIR /srv
-COPY requirements.txt .
-RUN python -m pip install --no-cache-dir --upgrade pip==26.3 \
-    && python -m pip install --no-cache-dir -r requirements.txt
+ENV PATH="/opt/venv/bin:$PATH" \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    LANGGRAPH_STRICT_MSGPACK=true
+COPY --from=python_dependencies /opt/venv /opt/venv
 COPY app/ ./app/
 COPY --from=audit_sdk /usr/local/bin/node /usr/local/bin/node
 COPY --from=audit_sdk /audit-chain ./audit-chain/
+RUN mkdir -p /srv/security-local /srv/audit-local /srv/payments-local \
+    && chown -R 10001:10001 /srv /home/trustrefund
 
 EXPOSE 8000
+USER 10001:10001
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]

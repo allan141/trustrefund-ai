@@ -5,6 +5,7 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 
 from __future__ import annotations
 
+from contextlib import AsyncExitStack, asynccontextmanager
 from decimal import Decimal, InvalidOperation
 import json
 import os
@@ -23,6 +24,7 @@ from langchain_core.messages import HumanMessage
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
 from app.agents.supervisor.graph import (
+    configure_checkpointer,
     checkpointer,
     graph,
 )
@@ -31,6 +33,14 @@ from app import audit, payments, workspace
 from app.security import Principal, access_store, current_principal, require
 from app.request_limits import BodyLimit
 from app.telemetry import RequestTelemetry
+from app.checkpoints import postgres_checkpointer
+from app.database import (
+    check_database,
+    close_pools,
+    configured_database_url,
+    current_schema_revision,
+    expected_schema_revision,
+)
 from app.tools.mcp import InsurerUnavailable, open_protocol
 from app.schemas import (
     ChatRequest,
@@ -41,8 +51,32 @@ from app.schemas import (
 
 load_environment()
 
+
+@asynccontextmanager
+async def lifespan(application: FastAPI):
+    database_url = configured_database_url()
+    if database_url:
+        revision = current_schema_revision()
+        if revision != expected_schema_revision():
+            raise RuntimeError("Database migrations are missing or out of date. Run Alembic before starting the API.")
+    async with AsyncExitStack() as stack:
+        persistent = await stack.enter_async_context(postgres_checkpointer())
+        if persistent is not None:
+            global graph, checkpointer
+            graph, checkpointer = configure_checkpointer(persistent)
+        application.state.persistence_ready = not database_url or check_database()
+        application.state.checkpointer_ready = persistent is not None or not database_url
+        try:
+            yield
+        finally:
+            application.state.checkpointer_ready = False
+            application.state.persistence_ready = False
+            close_pools()
+
+
 app = FastAPI(
-    title="Agente de Reembolso"
+    title="Agente de Reembolso",
+    lifespan=lifespan,
 )
 app.include_router(audit.router)
 app.include_router(payments.router)
@@ -69,9 +103,6 @@ app.add_middleware(RequestTelemetry)
 async def validation_error(_request: Request, _error: RequestValidationError):
     return JSONResponse({"detail": "Invalid request."}, status_code=422)
 
-
-# Track sessions for the instance-wide reset endpoint.
-_active_sessions: dict[str, set[str]] = {}
 
 _CLOSE_MESSAGES = {
     "quero encerrar a conversa", "encerrar a conversa", "pode encerrar a conversa",
@@ -136,6 +167,22 @@ def health() -> dict:
     }
 
 
+@app.get("/health/live")
+def liveness() -> dict:
+    return {"status": "ok"}
+
+
+@app.get("/health/ready")
+def readiness(request: Request) -> dict:
+    if not request.app.state.persistence_ready or not request.app.state.checkpointer_ready:
+        raise HTTPException(503, "Service dependencies are not ready.")
+    if configured_database_url() and (
+        not check_database() or current_schema_revision() != expected_schema_revision()
+    ):
+        raise HTTPException(503, "Service dependencies are not ready.")
+    return {"status": "ready"}
+
+
 @app.post(
     "/chat",
     response_model=ChatResponse,
@@ -151,8 +198,7 @@ async def chat(
     thread_id = json.dumps([principal.tenant, principal.subject, req.session_id], separators=(",", ":"))
     if req.anexo is None and _requests_closure(req.mensagem):
         await checkpointer.adelete_thread(thread_id)
-        if sessions := _active_sessions.get(principal.tenant):
-            sessions.discard(thread_id)
+        access_store().remove_session(principal.tenant, thread_id)
         response.headers["X-Conversation-Closed"] = "true"
         return ChatResponse(resposta="Conversa encerrada. Se precisar de ajuda novamente, inicie uma nova sessão.")
 
@@ -162,7 +208,7 @@ async def chat(
         audit_store = await anyio.to_thread.run_sync(audit.store, response, principal)
         identity, rules_version = await audit.audit_context()
 
-    _active_sessions.setdefault(principal.tenant, set()).add(thread_id)
+    access_store().register_session(principal, req.session_id, thread_id)
 
     config = {
         "configurable": {
@@ -333,10 +379,13 @@ async def chat(
 
 @app.post("/reset")
 async def reset(principal: Annotated[Principal, Depends(require("sessions:reset"))]) -> dict:
-    for session_id in _active_sessions.pop(principal.tenant, set()):
+    store = access_store()
+    sessions = store.active_sessions(principal.tenant)
+    for session_id in sessions:
         await checkpointer.adelete_thread(
             session_id
         )
+        store.remove_session(principal.tenant, session_id)
 
     return {
         "status": "ok"

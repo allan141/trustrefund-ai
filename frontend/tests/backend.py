@@ -56,6 +56,7 @@ def main():
             graph_module = ModuleType("app.agents.supervisor.graph")
             graph_module.graph = SimpleNamespace(ainvoke=fixture)
             graph_module.checkpointer = SimpleNamespace()
+            graph_module.configure_checkpointer = lambda checkpointer: (graph_module.graph, checkpointer)
             with patch.dict(sys.modules, {graph_module.__name__: graph_module}):
                 from app.main import app
                 uvicorn.run(app, host="127.0.0.1", port=8002, access_log=False)

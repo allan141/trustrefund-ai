@@ -6,7 +6,6 @@ import base64
 import binascii
 import json
 import os
-import sqlite3
 import time
 from contextlib import closing
 from pathlib import Path
@@ -17,6 +16,8 @@ from fastapi import APIRouter, Depends, Header, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict
 
+from app.database import configured_database_url, ensure_tenant, postgres_configured
+from app.database import connect as database_connect
 from app.security import Principal, require, security_event
 
 PATH = "/commerce/v1/synthetic-verification"
@@ -51,9 +52,9 @@ def decode(value: str) -> dict:
             raise ValueError
         envelope = json.loads(base64.b64decode(value, validate=True).decode("utf-8"))
         if not isinstance(envelope, dict):
-            raise ValueError
+            raise TypeError
         return envelope
-    except (ValueError, binascii.Error, RecursionError):
+    except (ValueError, TypeError, binascii.Error, RecursionError):
         raise HTTPException(400, "Invalid payment envelope.") from None
 
 
@@ -76,24 +77,29 @@ class SimulationVerifier:
 
 
 class QuoteStore:
-    def __init__(self, path: Path):
+    def __init__(self, path: Path | None):
         self.path = path
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with closing(self.connect()) as db:
-            db.execute(
-                """CREATE TABLE IF NOT EXISTS commerce_quotes (
-                   id TEXT PRIMARY KEY, tenant TEXT NOT NULL, subject TEXT NOT NULL, request_id TEXT NOT NULL,
-                   fixture TEXT NOT NULL, expires INTEGER NOT NULL, state TEXT NOT NULL,
-                   UNIQUE(tenant,subject,request_id))"""
-            )
+        if path is not None:
+            path.parent.mkdir(parents=True, exist_ok=True)
+        if not postgres_configured():
+            with closing(self.connect()) as db:
+                db.executescript(
+                    """CREATE TABLE IF NOT EXISTS tenants (
+                       id TEXT PRIMARY KEY, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+                       CREATE TABLE IF NOT EXISTS commerce_quotes (
+                       id TEXT PRIMARY KEY, tenant TEXT NOT NULL, subject TEXT NOT NULL, request_id TEXT NOT NULL,
+                       fixture TEXT NOT NULL, expires INTEGER NOT NULL, state TEXT NOT NULL,
+                       UNIQUE(tenant,subject,request_id),
+                       FOREIGN KEY (tenant) REFERENCES tenants(id) ON DELETE CASCADE);"""
+                )
+                db.execute("CREATE INDEX IF NOT EXISTS ix_commerce_quotes_tenant_state_expiry ON commerce_quotes(tenant,state,expires)")
 
     def connect(self):
-        db = sqlite3.connect(self.path, isolation_level=None, timeout=5)
-        db.row_factory = sqlite3.Row
-        return db
+        return database_connect(self.path, timeout=5)
 
     def quote(self, principal: Principal, request_id: UUID, fixture: str):
         with closing(self.connect()) as db:
+            ensure_tenant(db, principal.tenant)
             db.execute(
                 """INSERT INTO commerce_quotes VALUES (?,?,?,?,?,?,'pending')
                    ON CONFLICT(tenant,subject,request_id) DO NOTHING""",
@@ -111,36 +117,45 @@ class QuoteStore:
     def approve(self, principal: Principal, quote_id: UUID) -> None:
         with closing(self.connect()) as db:
             now = int(time.time())
-            row = db.execute(
-                """SELECT state,expires FROM commerce_quotes WHERE id=? AND tenant=? AND subject<>?""",
-                (str(quote_id), principal.tenant, principal.subject),
-            ).fetchone()
-            if not row:
-                raise HTTPException(404, "Simulation quote not found.")
-            if row["state"] == "settled":
-                return
             cursor = db.execute(
                 """UPDATE commerce_quotes SET state='approved'
-                   WHERE id=? AND state IN ('pending','approved') AND expires>?""",
-                (str(quote_id), now),
+                   WHERE id=? AND tenant=? AND subject<>? AND state IN ('pending','approved') AND expires>?
+                   RETURNING id""",
+                (str(quote_id), principal.tenant, principal.subject, now),
             )
-            if not cursor.rowcount:
-                raise HTTPException(409, "Simulation quote expired or changed.")
+            if cursor.fetchone():
+                return
+            row = db.execute(
+                "SELECT state FROM commerce_quotes WHERE id=? AND tenant=? AND subject<>?",
+                (str(quote_id), principal.tenant, principal.subject),
+            ).fetchone()
+            if row and row["state"] == "settled":
+                return
+            if not row:
+                raise HTTPException(404, "Simulation quote not found.")
+            raise HTTPException(409, "Simulation quote expired or changed.")
 
-    def settle(self, quote_id: str) -> Literal["settled", "pending", "expired"]:
+    def settle(self, quote_id: str, tenant: str) -> Literal["settled", "pending", "expired"]:
         with closing(self.connect()) as db:
             db.execute("BEGIN IMMEDIATE")
             now = int(time.time())
-            row = db.execute("SELECT state,expires FROM commerce_quotes WHERE id=?", (quote_id,)).fetchone()
-            if row["state"] == "settled":
+            updated = db.execute(
+                """UPDATE commerce_quotes SET state='settled'
+                   WHERE id=? AND tenant=? AND state='approved' AND expires>? RETURNING id""",
+                (quote_id, tenant, now),
+            ).fetchone()
+            if updated:
+                db.commit()
                 return "settled"
-            if row["expires"] <= now:
+            row = db.execute("SELECT state,expires FROM commerce_quotes WHERE id=? AND tenant=?",
+                             (quote_id, tenant)).fetchone()
+            if row and row["state"] == "settled":
+                db.commit()
+                return "settled"
+            db.rollback()
+            if not row or row["expires"] <= now:
                 return "expired"
-            if row["state"] != "approved":
-                return "pending"
-            db.execute("UPDATE commerce_quotes SET state='settled' WHERE id=?", (quote_id,))
-            db.commit()
-        return "settled"
+            return "pending"
 
 
 def provider() -> PaymentVerifier:
@@ -151,9 +166,9 @@ def store() -> QuoteStore:
     if os.getenv("TRUSTREFUND_PAYMENTS_MODE") != "simulation":
         raise HTTPException(404, "Synthetic commerce is disabled.")
     path = os.getenv("TRUSTREFUND_PAYMENTS_DB")
-    if not path:
+    if not path and not configured_database_url():
         raise HTTPException(503, "Synthetic commerce is unavailable.")
-    return QuoteStore(Path(path))
+    return QuoteStore(Path(path) if path else None)
 
 
 def challenge(quote_id: str, expires: int, reason: str) -> JSONResponse:
@@ -192,7 +207,7 @@ def verify_fixture(
         raise HTTPException(503, "Payment verifier unavailable.") from None
     if not valid:
         return challenge(quote_id, expires, "Invalid simulation payment proof.")
-    state = quotes.settle(quote_id)
+    state = quotes.settle(quote_id, principal.tenant)
     if state == "expired":
         raise HTTPException(409, "Simulation quote expired. Use a new idempotency key.")
     if state == "pending":
