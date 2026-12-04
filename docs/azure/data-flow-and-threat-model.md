@@ -15,8 +15,9 @@
 
 ```mermaid
 flowchart LR
-  User[Browser user] -->|HTTPS, Entra OIDC| SPA[Static Web Apps]
-  SPA -->|HTTPS, bearer access token, exact CORS| API[Container Apps: FastAPI]
+  User[Browser user] -->|HTTPS, Entra OIDC| EDGE[Container Apps ingress: Nginx]
+  EDGE -->|same Container App revision| SPA[Frontend container]
+  EDGE -->|API proxy, bearer access token| API[FastAPI sidecar]
   API -->|Managed identity| KV[Key Vault]
   API -->|TLS, tenant-scoped transactions| PG[PostgreSQL Flexible Server]
   API -->|Private service call| MCP[Container Apps: MCP simulator]
@@ -27,7 +28,7 @@ flowchart LR
   ACR -->|Image pull via managed identity| API
 ```
 
-Browser requests authenticate through Entra. FastAPI validates the access token and authorizes each operation using tenant and role from trusted claims/server-side mapping. The browser never supplies an authoritative organization identifier. API reads and writes are scoped by tenant in the shared database. Logs contain correlation IDs, route templates, status, operation duration, dependency class/outcome and numeric token/cost metadata only when actually supplied by the provider; they exclude request bodies, user identifiers, documents, prompts, bearer tokens and secret values.
+The initial deployment hosts frontend and backend in one Azure Container App resource. Nginx is the ingress container and proxies API routes to the FastAPI sidecar; static frontend files are served by the frontend container. This avoids a separate Static Web Apps deployment and CORS between the dashboard and API. Browser requests authenticate through Entra. FastAPI validates the access token and authorizes each operation using tenant and role from trusted claims/server-side mapping. The browser never supplies an authoritative organization identifier. API reads and writes are scoped by tenant in the shared database. Logs contain correlation IDs, route templates, status, operation duration, dependency class/outcome and numeric token/cost metadata only when actually supplied by the provider; they exclude request bodies, user identifiers, documents, prompts, bearer tokens and secret values.
 
 The application sends only approved synthetic content to Gemini. Retrieval uses an approved synthetic corpus/index; query text must not contain patient details. MCP receives only the minimum structured operation needed and remains private. Concordium access is Testnet and read-only; no audit event body, patient data, opening, signature key or private document is anchored. The audit design anchors non-identifying commitments only. Static assets contain no credentials.
 
@@ -48,7 +49,7 @@ The application sends only approved synthetic content to Gemini. Retrieval uses 
 
 ## Residual risks and release conditions
 
-- The app currently uses process-local LangGraph checkpoints and several SQLite files. It is not safe to scale beyond one instance until the Phase 02 data migration and concurrency criteria pass.
+- PostgreSQL-backed LangGraph checkpoints and shared state are now implemented, but the Compose runtime and two independently running API containers were not exercised because the local Docker daemon was unavailable. Do not scale cloud traffic until those rollout-specific tests are completed.
 - The current API uses opaque local credentials rather than Entra-issued tokens; cloud access must remain unavailable until OIDC/JWT validation and backend authorization are implemented and tested.
 - The local policy corpus has uncertain rights. A synthetic, independently authored corpus is the only approved initial deployment content in this plan.
 - External Gemini processing needs a data-processing and retention review before real documents or personal data are considered.

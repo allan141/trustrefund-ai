@@ -37,6 +37,6 @@ Run `npm run lint`, `npm run typecheck`, `npm run build`, `npm audit` and `npm t
 
 ## Limitations and Phase 10
 
-The claim register is a read model of decisions observed through chat. It has no insurer search, editing or historical export. Conversation history is session-local and backend checkpoints are process-local. The interface displays at most the API's most recent 100 claim snapshots and audit summaries. Enterprise identity provisioning remains a host operation. Keep the API stateless at the frontend boundary and move checkpoint storage, audit rows and counters to the planned shared services before multi-instance rollout.
+The claim register is a read model of decisions observed through chat. It has no insurer search, editing or historical export. Conversation history is scoped to the authenticated tenant, subject and session; PostgreSQL mode shares checkpoints, claim snapshots, audit rows and quotas across API processes. The interface displays at most the API's most recent 100 claim snapshots and audit summaries. Enterprise identity provisioning remains a host operation. Complete independent API process and Compose runtime checks before multi-instance rollout.
 
 Phase 10 should measure model and retrieval latency separately from browser and Testnet latency, trace authenticated requests without collecting content or credentials, track availability and queue age, and load-test isolation through the proxy with multiple workers.

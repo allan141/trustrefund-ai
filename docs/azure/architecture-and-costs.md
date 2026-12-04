@@ -10,17 +10,19 @@ The deployment region is `eastus2` (East US 2). Azure CLI 2.87.0 returned an ena
 
 | Component | Proposed use | Cost and availability control |
 | --- | --- | --- |
-| Azure Static Web Apps | Host the existing React/TypeScript dashboard on the Free tier | Use direct HTTPS calls to the Container App API. Linking a Container Apps API to Static Web Apps requires Standard, uses `/api` routing, and caps API request duration at 45 seconds. Existing agent work can exceed that timeout. Configure the API origin in the frontend and exact CORS origins in FastAPI. Revisit Standard only if the proxy/SLA is required. |
-| Azure Container Apps | FastAPI API and private MCP simulator | Consumption workload profile, minimum replicas 0, bounded maximum replicas, explicit CPU/memory and HTTP scaling. Scale-to-zero reduces compute charges but introduces cold starts. Keep MCP ingress internal. |
+| Azure Container Apps | One public app serves the React/TypeScript dashboard through its Nginx front container and FastAPI through an API sidecar in the same Container App revision; the MCP simulator is a separate private app | Consumption workload profile, minimum replicas 0, bounded maximum replicas, explicit CPU/memory and HTTP scaling. Scale-to-zero reduces compute charges but introduces cold starts. Keep MCP ingress internal. |
+| Azure Static Web Apps | Deferred | Not part of the initial deployment. Reconsider only after measuring the single-app design and approving the additional service/plan implications. |
 | Azure Database for PostgreSQL Flexible Server | Shared, durable sessions/checkpoints, access state, quotas, approvals, audit and payment simulation records | Start with the smallest supported Burstable SKU and free allowance only after account eligibility is confirmed. This is a stateful fixed cost while running; it does not scale to zero. Use private networking only after modeling its added cost and complexity. |
 | Azure Container Registry | Store deployment images | Same region as Container Apps, smallest suitable tier, retention policy and image cleanup. Recheck free offer and SKU price. GitHub Container Registry remains a cost fallback, but ACR is retained in the approved design. |
 | Azure Key Vault | Gemini and MCP secrets, with managed identity access | Container Apps system-assigned identity and least-privilege secret read. No secret values in Bicep parameters, images or GitHub logs. |
-| Microsoft Entra ID | Human authentication and enterprise identity | OIDC authorization-code flow with PKCE for the SPA; API validates issuer, audience, signature, expiry and tenant. Do not treat Static Web Apps route protection as backend authorization. |
+| Microsoft Entra ID | Human authentication and enterprise identity | OIDC authorization-code flow with PKCE for the SPA; API validates issuer, audience, signature, expiry and tenant. Backend authorization remains mandatory. |
 | Application Insights and Azure Monitor | Request/dependency telemetry, alerts and cost visibility | Content-free structured events, sampling, bounded retention and ingestion alerts. No prompt, document, bearer token, claim identifier or audit opening in telemetry. |
 | Bicep | Reproducible infrastructure | Modular, parameterized by environment and region. Review `what-if` output and cost estimate before deployment. |
 | GitHub Actions | Validate, scan, build and deploy | GitHub OIDC federation; short-lived identity scoped to the deployment resource group. Separate validation from protected deployment environments. |
 
 Keep Gemini, hybrid RAG, MCP and Concordium Testnet behavior. Gemini continues as an external provider. The MCP simulator is internal to the Container Apps environment. Concordium calls remain Testnet-only, read-only for verification, with wallet signatures performed manually by the owner. x402 remains a clearly labeled local simulation; do not present it as settlement.
+
+The dashboard container proxies API requests using `TRUSTREFUND_API_HOST`. Use `agent` for the local Compose network; within the Azure Container App multi-container revision, configure the dashboard sidecar to use `localhost` for the API sidecar.
 
 ## Cost target and operating envelope
 
@@ -30,7 +32,7 @@ Cost assumptions to validate:
 
 - Container Apps Consumption publishes monthly per-subscription free grants of 180,000 vCPU-seconds, 360,000 GiB-seconds and 2 million external HTTP requests. An app at zero replicas has no resource-consumption charge. Usage above grants, active replicas, network and other attached services can cost money.
 - PostgreSQL is the principal fixed monthly cost. The Azure free-account offer lists 750 hours of Burstable B1ms Flexible Server, 32 GB storage and 32 GB backup for 12 months for eligible subscriptions. Do not assume the offer applies until billing confirms it. After the offer, compute, storage and backup charges continue while the database is in service. Stopping the server does not remove storage charges, and Azure documents automatic restart after seven days.
-- Static Web Apps Free avoids a fixed host fee for the static frontend, with published quota and SLA limitations. The Standard plan is not in the initial cost envelope because it is required for bring-your-own Container Apps APIs and its proxy has a 45-second request limit.
+- The frontend and API share one Container App resource, avoiding a separate Static Web Apps plan and cross-origin API calls in the initial deployment. The container image/revision must expose Nginx as ingress and route API paths to FastAPI over the app's internal container network. Validate multi-container support and memory sizing before deployment.
 - ACR, Key Vault operations, Log Analytics/Application Insights ingestion and egress must be priced from the exact selected SKUs and measured usage. Free allowances may be temporary or account-specific.
 - Gemini usage is outside Azure billing. Set and monitor its own provider-side usage limits and budget. Concordium Testnet has no Mainnet usage in this design.
 
@@ -54,7 +56,7 @@ Use one resource group per environment and region. Suggested names (confirm Azur
 | Container Registry | `acrtrustrefunddev<unique>` |
 | Log Analytics workspace | `law-trustrefund-dev-eus2` |
 | Application Insights | `appi-trustrefund-dev-eus2` |
-| Static Web App | `swa-trustrefund-dev` |
+| Static Web App (deferred) | `swa-trustrefund-dev` |
 
 Apply `project=trustrefund-ai`, `environment=dev`, `owner`, `costCenter`, `dataClass=synthetic`, and `managedBy=bicep` tags where supported. Production must use separate resources, identities and approvals; do not promote the development database or secret store in place.
 
@@ -68,7 +70,7 @@ Use TLS for all external calls. Do not put patient data, policy corpus documents
 
 - [Container Apps billing](https://learn.microsoft.com/azure/container-apps/billing) and [scaling](https://learn.microsoft.com/azure/container-apps/scale-app)
 - [PostgreSQL Flexible Server pricing](https://azure.microsoft.com/pricing/details/postgresql/flexible-server/) and [free account allowance](https://azure.microsoft.com/pricing/purchase-options/azure-account)
-- [Static Web Apps pricing](https://azure.microsoft.com/pricing/details/app-service/static/) and [Container Apps API constraints](https://learn.microsoft.com/azure/static-web-apps/apis-overview)
+- [Container Apps multi-container apps](https://learn.microsoft.com/azure/container-apps/containers) |
 - [Container Registry pricing](https://azure.microsoft.com/pricing/details/container-registry/), [Key Vault pricing](https://azure.microsoft.com/pricing/details/key-vault/), and [Azure Monitor pricing](https://azure.microsoft.com/pricing/details/monitor/)
 - [Azure budgets](https://learn.microsoft.com/azure/cost-management-billing/costs/tutorial-acm-create-budgets) and [cost alerts](https://learn.microsoft.com/azure/cost-management-billing/costs/cost-mgt-alerts-monitor-usage-spending)
 - [Container Apps Key Vault references](https://learn.microsoft.com/azure/container-apps/manage-secrets) and [GitHub Actions OIDC](https://learn.microsoft.com/azure/developer/github/connect-from-azure-openid-connect)

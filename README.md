@@ -65,4 +65,10 @@ See the [Testnet identity workflow](docs/CONCORDIUM_IDENTITY.md) for versioned A
 
 Run `python -m app.tools.concordium_registry` to check the official read-only Testnet registry, its pinned CIS-8004 contract, and public lookup behavior. The smoke test uses a public token as a connectivity check. It does not establish a TrustRefund AI registration.
 
-With the application dependencies installed, add `mcp/` to `PYTHONPATH` and run `python -m unittest discover -s tests -v`. The suite uses a dummy model key and exercises HTTP and MCP in process. It does not send requests to Gemini.
+Run the Python unit suite with `.venv/Scripts/python -m pytest -q` on Windows or `.venv/bin/python -m pytest -q` on Linux. It uses synthetic fixtures and does not send requests to Gemini. Validate the Compose file with `docker compose config --quiet` before starting containers.
+
+## PostgreSQL and Compose
+
+PostgreSQL is the shared target for cloud persistence. For local development, either leave `TRUSTREFUND_DATABASE_URL` unset to use isolated SQLite fixtures, or copy `.env.example` to `.env` and run `docker compose up --build database migrate agent mcp dashboard`. The initial Azure topology keeps dashboard and API in one Container App; Static Web Apps is deferred. See [PostgreSQL operations](docs/POSTGRESQL_OPERATIONS.md) for schema migrations, safe SQLite snapshot import, backups/restores, health endpoints, and distributed verification.
+
+Use `python -m app.tools.init_database` as a controlled schema job before starting PostgreSQL-backed API instances. The API does not auto-run migrations. PostgreSQL integration tests require a disposable test URL and are skipped otherwise. The existing SQLite state is never modified by the migration utility. No data is migrated automatically.

@@ -6,7 +6,7 @@ The API accepts short-lived opaque bearer credentials issued individually by a t
 
 | Role | Maximum permissions |
 | --- | --- |
-| Administrator | Reset in-memory sessions for the administrator's organization |
+| Administrator | Reset sessions for the administrator's organization |
 | Operator | Chat, assigned insurer records, audit event creation, protocol request and explicit execution after approval |
 | Analyst | Chat, assigned insurer records, audit reads and approval of another subject's protocol request |
 | Auditor | Audit reads and proof verification |
@@ -14,11 +14,11 @@ The API accepts short-lived opaque bearer credentials issued individually by a t
 | Consumer | Request and redeem a synthetic verification quote |
 | Commerce approver | Approve another subject's synthetic quote within the same organization |
 
-Missing or invalid credentials return 401. Missing scopes return 403. A foreign audit UUID resolves as 404 in the caller's database. `/health` exposes only a static uptime response. The audit proof and receipt responses expose commitment and status fields. Full openings require the audit-read scope. Administrative credential provisioning is restricted to the trusted host operator.
+Missing or invalid credentials return 401. Missing scopes return 403. A foreign audit UUID resolves as 404 in the caller's database. `/health/live` reports process liveness; `/health/ready` checks database schema and checkpointer availability for PostgreSQL deployments. `/health` remains as a compatibility endpoint. The audit proof and receipt responses expose commitment and status fields. Full openings require the audit-read scope. Administrative credential provisioning is restricted to the trusted host operator.
 
 ## Tenant isolation and resource controls
 
-The backend derives tenant and subject from the authenticated credential. A chat checkpoint uses the ordered organization, subject and session ID tuple, so matching client session IDs cross neither subject nor organization boundaries. Attachments, decisions and history held in a checkpoint inherit that boundary. Audit storage selects a database file by validated tenant identifier. The currently bundled policy corpus is a deployment-wide synthetic policy reference; per-tenant policy uploads and indexes are outside this deployment.
+The backend derives tenant and subject from the authenticated credential. A chat checkpoint uses the ordered organization, subject and session ID tuple in the shared PostgreSQL checkpointer, so matching client session IDs cross neither subject nor organization boundaries. Attachments, decisions and history held in a checkpoint inherit that boundary. PostgreSQL queries and constraints are tenant-scoped. SQLite remains an isolated local/test adapter. The currently bundled policy corpus is a deployment-wide synthetic policy reference; per-tenant policy uploads and indexes are outside this deployment.
 
 Insurer access requires both the operation scope and an explicit subject-to-card assignment. The backend denies conflicting assignments across organizations and permits only the three known insurer operations. The Compose simulator is private to its service network and requires a service-only bearer secret. Those controls presume trusted host configuration and network segmentation. Direct service-credential holders can bypass application policy. Keep that credential out of user clients.
 
@@ -37,7 +37,7 @@ The graph can produce a pending protocol request for an authorized operator. The
 3. Use `issue --replace <credential-id>` with the same organization and subject to rotate a credential, or `revoke <credential-id>` to revoke it. Verify emergency revocation against a new request. Requests already in flight may finish. Rotate provisioned secrets after suspected disclosure.
 4. To adopt a Phase 06 audit database, stop writers, take a SQLite backup and explicitly assign it to the verified owning organization by restoring it into `TRUSTREFUND_AUDIT_DIRECTORY/<tenant>.sqlite3`. Preserve the source database and verify an existing proof. Do not guess the organization or copy related WAL files independently. The application does not auto-import the former shared store.
 
-SQLite is suitable for local, single-host use. Conversation checkpoints are process-local. Distributed deployment needs a shared PostgreSQL checkpoint and audit store, tenant-keyed constraints and row-level policies, and atomic Redis-based limits. Test scoped resets and tenant isolation under multiple workers before enabling horizontal routing. Deploy enterprise SSO, MFA, centralized security logs and scoped service identities at that stage.
+SQLite remains suitable only for isolated local or test use. PostgreSQL mode shares credentials, quotas, approvals, workspace snapshots, session registry, audit, simulated commerce, and LangGraph checkpoints between API processes. Alembic migrations are applied by a controlled one-shot job; API startup fails readiness when the revision is missing. Tenant filters are applied in application queries and tenant foreign keys/unique constraints reinforce them; PostgreSQL row-level security is not enabled and must be assessed before production. Redis is not required for the current quota implementation. See [PostgreSQL operations](POSTGRESQL_OPERATIONS.md) for safe snapshots, backup, restore, and distributed acceptance gates.
 
 ## Privacy and assurance
 
