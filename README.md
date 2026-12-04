@@ -47,13 +47,13 @@ By default, the evaluator uses a simulated beneficiary and a model judge. Use `-
 
 ## Knowledge base and index
 
-SaúdeMais represents a fictional insurer. The corpus and derived index stay local while redistribution rights are unconfirmed. Direct Gemini defaults to `gemini-embedding-001` and requires a versioned rebuild from an authorized corpus. Rebuild when changing corpus, provider, model, dimensions, or chunking. See [provenance and rebuild requirements](PROVENANCE.md).
+SaúdeMais represents a fictional insurer. The original corpus and derived index stay local while redistribution rights are unconfirmed. Compose defaults to the independent synthetic `demo_corpus` and its matching `storage-demo` index, mounted read-only. Direct Gemini defaults to `gemini-embedding-001` and requires a versioned rebuild from an authorized corpus. Rebuild when changing corpus, provider, model, dimensions, or chunking. See [provenance and rebuild requirements](PROVENANCE.md).
 
 ```shell
 python -m ingest.build --knowledge-base kb --authorization kb/.authorization.json --output storage-candidate
 ```
 
-Keep the approval record in the corpus directory. Once validated, set `TRUSTREFUND_INDEX_DIRECTORY=./storage-candidate` in the Compose environment. For a native launch, use `TRUSTREFUND_RUNTIME_INDEX_DIRECTORY` and, when needed, `TRUSTREFUND_RUNTIME_KNOWLEDGE_DIRECTORY`. Ingestion sends policy text for embeddings, and policy reasoning can send retrieved passages to the provider. The local index retains extracted text.
+Keep the approval record in the corpus directory. To use another authorized corpus, set `TRUSTREFUND_KNOWLEDGE_DIRECTORY` and `TRUSTREFUND_INDEX_DIRECTORY` to a matching pair in the Compose environment. For a native launch, use `TRUSTREFUND_RUNTIME_INDEX_DIRECTORY` and, when needed, `TRUSTREFUND_RUNTIME_KNOWLEDGE_DIRECTORY`. Ingestion sends policy text for embeddings, and policy reasoning can send retrieved passages to the provider. The local index retains extracted text. Compose does not mount or send the original `kb/` corpus or `storage/` index unless explicitly selected.
 
 See [architecture](docs/ARCHITECTURE.md), [validation baseline](docs/BASELINE.md), [security](SECURITY.md), and [hackathon preparation](docs/HACKATHON_REQUIREMENTS.md).
 

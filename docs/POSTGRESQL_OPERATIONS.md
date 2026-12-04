@@ -10,10 +10,10 @@ Shared tables cover tenant principals and credential fingerprints, quotas, appro
 
 ## Local setup
 
-1. Copy `.env.example` to `.env`, set a free-tier Gemini key only if using model-backed operations, and select authorized synthetic RAG documents and index paths.
-2. Start the local database and one-shot schema job with `docker compose up --build database migrate`.
-3. Start the local app with `docker compose up --build agent mcp dashboard`. The browser dashboard is at `http://localhost:8080`, the API at `http://localhost:8000`, and local PostgreSQL is bound to loopback port `5433`.
-4. To verify shared app processes, use `docker compose --profile distributed-test up --build agent agent-second` after the normal stack is ready. Both API containers point to the same database.
+1. Copy `.env.example` to `.env`. Set a free-tier Gemini key only if using model-backed operations. Compose defaults to the independent synthetic `demo_corpus` and matching `storage-demo` index, mounted read-only; the original `kb/` and `storage/` are not mounted by default.
+2. Build the shared API/migration image and apply the database schema with `docker compose build agent` followed by `docker compose up database migrate`. The migration job uses the same image as the API and includes `alembic.ini` plus the versioned `migrations/` directory.
+3. Start the local app with `docker compose up agent mcp dashboard`. The browser dashboard is at `http://localhost:8080`, the API at `http://localhost:8000`, and local PostgreSQL is configured on loopback port `5433`.
+4. To verify shared app processes, use `docker compose --profile distributed-test up --no-build agent-second` after the normal stack is ready. Both API containers use the same image and database. Stop the second container after the check on memory-constrained machines.
 
 For a native Windows API run against PostgreSQL, start it with `python -m app.tools.serve`. Psycopg's asynchronous driver requires a selector event loop on Windows; this launcher selects one before Uvicorn creates the server loop. The Compose images run Linux, which uses a supported default event loop.
 

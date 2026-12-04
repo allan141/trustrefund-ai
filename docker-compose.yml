@@ -18,7 +18,7 @@ services:
       - database
 
   migrate:
-    build: .
+    image: trustrefund-ai-agent
     command: ["python", "-m", "app.tools.init_database"]
     environment:
       TRUSTREFUND_DATABASE_URL: postgresql+psycopg://postgres@database:5432/trustrefund?sslmode=disable
@@ -72,6 +72,8 @@ services:
       MCP_OPERADORA_TOKEN: ${MCP_OPERADORA_TOKEN:-}
       TRUSTREFUND_DATABASE_URL: postgresql+psycopg://postgres@database:5432/trustrefund?sslmode=disable
       TRUSTREFUND_DATABASE_POOL_SIZE: ${TRUSTREFUND_DATABASE_POOL_SIZE:-4}
+      TRUSTREFUND_RUNTIME_KNOWLEDGE_DIRECTORY: /srv/kb
+      TRUSTREFUND_RUNTIME_INDEX_DIRECTORY: /srv/storage
       TRUSTREFUND_REFERENCE_DATE: ${TRUSTREFUND_REFERENCE_DATE:-}
       TRUSTREFUND_ENVIRONMENT: ${TRUSTREFUND_ENVIRONMENT:-development}
       TRUSTREFUND_GEMINI_TIMEOUT_SECONDS: ${TRUSTREFUND_GEMINI_TIMEOUT_SECONDS:-30}
@@ -81,12 +83,12 @@ services:
       - agent
       - database
     volumes:
-      - ${TRUSTREFUND_KNOWLEDGE_DIRECTORY:-./kb}:/srv/kb:ro
-      - ${TRUSTREFUND_INDEX_DIRECTORY:-./storage}:/srv/storage:ro
+      - ${TRUSTREFUND_KNOWLEDGE_DIRECTORY:-./demo_corpus}:/srv/kb:ro
+      - ${TRUSTREFUND_INDEX_DIRECTORY:-./storage-demo}:/srv/storage:ro
     user: "10001:10001"
 
   agent-second:
-    build: .
+    image: trustrefund-ai-agent
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--no-access-log"]
     profiles: [distributed-test]
     depends_on:
@@ -94,6 +96,12 @@ services:
         condition: service_completed_successfully
     ports:
       - "127.0.0.1:8001:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)"]
+      interval: 10s
+      timeout: 4s
+      retries: 10
+      start_period: 30s
     env_file:
       - path: .env
         required: false
@@ -102,6 +110,8 @@ services:
       MCP_OPERADORA_TOKEN: ${MCP_OPERADORA_TOKEN:-}
       TRUSTREFUND_DATABASE_URL: postgresql+psycopg://postgres@database:5432/trustrefund?sslmode=disable
       TRUSTREFUND_DATABASE_POOL_SIZE: ${TRUSTREFUND_DATABASE_POOL_SIZE:-4}
+      TRUSTREFUND_RUNTIME_KNOWLEDGE_DIRECTORY: /srv/kb
+      TRUSTREFUND_RUNTIME_INDEX_DIRECTORY: /srv/storage
       TRUSTREFUND_ENVIRONMENT: ${TRUSTREFUND_ENVIRONMENT:-development}
       TRUSTREFUND_GEMINI_TIMEOUT_SECONDS: ${TRUSTREFUND_GEMINI_TIMEOUT_SECONDS:-30}
       TRUSTREFUND_MCP_TIMEOUT_SECONDS: ${TRUSTREFUND_MCP_TIMEOUT_SECONDS:-12}
@@ -111,8 +121,8 @@ services:
       - agent
       - database
     volumes:
-      - ${TRUSTREFUND_KNOWLEDGE_DIRECTORY:-./kb}:/srv/kb:ro
-      - ${TRUSTREFUND_INDEX_DIRECTORY:-./storage}:/srv/storage:ro
+      - ${TRUSTREFUND_KNOWLEDGE_DIRECTORY:-./demo_corpus}:/srv/kb:ro
+      - ${TRUSTREFUND_INDEX_DIRECTORY:-./storage-demo}:/srv/storage:ro
     user: "10001:10001"
 
 volumes:

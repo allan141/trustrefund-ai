@@ -28,6 +28,8 @@ ENV PATH="/opt/venv/bin:$PATH" \
     LANGGRAPH_STRICT_MSGPACK=true
 COPY --from=python_dependencies /opt/venv /opt/venv
 COPY app/ ./app/
+COPY alembic.ini ./alembic.ini
+COPY migrations/ ./migrations/
 COPY --from=audit_sdk /usr/local/bin/node /usr/local/bin/node
 COPY --from=audit_sdk /audit-chain ./audit-chain/
 RUN mkdir -p /srv/security-local /srv/audit-local /srv/payments-local \
