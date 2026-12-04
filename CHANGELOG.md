@@ -10,6 +10,9 @@
 
 ### Phase 03
 
+- Add MSAL Browser Authorization Code with PKCE and fail-closed Microsoft Entra access-token validation with cached signing keys and server-managed identity mappings.
+- Apply forced PostgreSQL row-level security to tenant stores and LangGraph checkpoints; separate runtime and migration roles and replace Compose trust TCP authentication with SCRAM and peer socket authentication.
+- Add a Managed Identity-backed Key Vault resolver, production configuration checks, API security headers, and opt-in content-free OpenTelemetry/Application Insights export.
 - Keep internal phase reports and plans out of new commits.
 - Apply mandatory eligibility decisions before automated calculation.
 - Check calculation citations against retrieved evidence and ground follow-up replies.

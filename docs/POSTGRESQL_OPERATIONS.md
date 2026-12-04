@@ -6,25 +6,38 @@ PostgreSQL is the shared persistence target for cloud deployments. Local develop
 
 The PostgreSQL schema is managed by Alembic. Apply `python -m app.tools.init_database` as a one-shot deployment job before API instances start. The API refuses readiness when the schema revision is missing or differs from `TRUSTREFUND_SCHEMA_REVISION`. API startup does not run DDL. `AsyncPostgresSaver` stores LangGraph checkpoints in the same PostgreSQL service; its schema setup is performed by the migration job. The default serializer disables pickle fallback.
 
-Shared tables cover tenant principals and credential fingerprints, quotas, approvals, workspace snapshots, session registry, audit records, and simulated commerce quotes. Tenant foreign keys and tenant-scoped unique indexes supplement application filtering. Do not use SQLite fallback in a distributed deployment.
+Shared tables cover tenant principals and credential fingerprints, quotas, approvals, workspace snapshots, session registry, audit records, simulated commerce quotes, Entra identity mappings, and LangGraph checkpoints. Forced row-level security applies to tenant-owned records. The runtime role has neither table ownership nor `BYPASSRLS`; the migration role is separate and has `BYPASSRLS` only for controlled schema work. Readiness fails if expected policies are absent or the runtime role is privileged. The app context is set per connection lease and cleared before pool return. Do not use SQLite fallback in a distributed deployment.
 
 ## Local setup
 
-1. Copy `.env.example` to `.env`. Set a free-tier Gemini key only if using model-backed operations. Compose defaults to the independent synthetic `demo_corpus` and matching `storage-demo` index, mounted read-only; the original `kb/` and `storage/` are not mounted by default.
-2. Build the shared API/migration image and apply the database schema with `docker compose build agent` followed by `docker compose up database migrate`. The migration job uses the same image as the API and includes `alembic.ini` plus the versioned `migrations/` directory.
+1. Copy `.env.example` to `.env`, replace all three PostgreSQL password placeholders with different 32+ character URL-safe random values, and set a free-tier Gemini key only if using model-backed operations. The example values are not usable credentials. Compose defaults to the independent synthetic `demo_corpus` and matching `storage-demo` index, mounted read-only; the original `kb/` and `storage/` are not mounted by default.
+2. For a new empty volume, Compose initializes host connections with SCRAM-SHA-256 and local sockets with peer authentication. For an existing volume, preserve it and use the non-destructive transition below before starting app containers. Build the shared API/migration image and run the one-shot role/schema setup with `docker compose build agent` followed by `docker compose up database migrate`. The migration job uses an admin URL only to create/rotate separated roles, then uses the restricted migration URL for Alembic and LangGraph schema setup.
 3. Start the local app with `docker compose up agent mcp dashboard`. The browser dashboard is at `http://localhost:8080`, the API at `http://localhost:8000`, and local PostgreSQL is configured on loopback port `5433`.
 4. To verify shared app processes, use `docker compose --profile distributed-test up --no-build agent-second` after the normal stack is ready. Both API containers use the same image and database. Stop the second container after the check on memory-constrained machines.
 
 For a native Windows API run against PostgreSQL, start it with `python -m app.tools.serve`. Psycopg's asynchronous driver requires a selector event loop on Windows; this launcher selects one before Uvicorn creates the server loop. The Compose images run Linux, which uses a supported default event loop.
 
-The Compose PostgreSQL `trust` authentication is restricted to the local Compose network and is only a disposable development configuration. Never carry it into cloud or shared environments. Cloud connections must use TLS (`sslmode=require` or stricter), a secret supplied through the approved runtime secret mechanism, and a bounded pool size coordinated with the database connection quota. CORS defaults to empty; set only exact trusted HTTPS origins. Model and MCP request timeouts are independently configurable through `TRUSTREFUND_GEMINI_TIMEOUT_SECONDS` and `TRUSTREFUND_MCP_TIMEOUT_SECONDS`.
+Compose binds PostgreSQL only to loopback, uses SCRAM for all TCP connections, and peer auth for the container-local admin socket. Cloud connections must use TLS with `sslmode=verify-full`, an explicit trusted CA certificate, a secret supplied through the approved runtime secret mechanism, and bounded pools coordinated with the database connection quota. CORS defaults to empty; production requires exact trusted HTTPS origins. Model and MCP request timeouts are independently configurable through `TRUSTREFUND_GEMINI_TIMEOUT_SECONDS` and `TRUSTREFUND_MCP_TIMEOUT_SECONDS`.
+
+### Existing Compose volume transition
+
+The official PostgreSQL image does not update role passwords or rewrite authentication in an already initialized data directory when environment variables change. Keep the named volume. Create the URL-safe secrets in `.env`, start only the database service, and connect through its peer-authenticated local socket as the matching container OS user. In a private PowerShell terminal:
+
+```powershell
+docker compose up -d database
+docker compose exec --user postgres database psql -U postgres -d trustrefund
+```
+
+At the `psql` prompt, run `\password postgres` and enter the administrator password twice without putting it in command history; exit with `\q`. Then run `docker compose run --rm migrate`. The migration job updates the existing role password, creates/rotates runtime and migration roles, transfers existing public-table ownership to the migrator, applies Alembic and checkpoint RLS, and grants the runtime role minimum DML permissions. It does not drop the database, recreate the volume, truncate tables, or migrate/delete source files. Back up the database first and verify row counts and audit proofs after this schema/role change. The Compose database health check uses the same local peer-authenticated account.
+
+For Azure Database for PostgreSQL Flexible Server, test the bootstrap role permissions and selected server version before provisioning. Current Azure guidance identifies PostgreSQL 16+ for creating non-administrator `BYPASSRLS` roles; that cloud privilege path has not been exercised here. Do not use the local role bootstrap as an unreviewed cloud migration.
 
 ## SQLite migration without modifying source data
 
 The migration command snapshots only explicitly supplied SQLite paths, including present WAL/SHM sidecars, into a temporary directory and reads snapshots read-only. It hashes sources before and after collection, refuses to run unless operators confirm all writers are stopped, and defaults to dry-run. It never deletes or updates the source database. The utility imports only the application tables present in the Alembic schema; RAG corpora, derived indexes, credentials/secrets, identity artifacts, and checkpoint state from the old in-memory saver are not migrated. Audit rows are associated with the tenant named by their isolated database filename and checked against the event timestamp. Review the dry-run counts and backup before using `--apply`.
 
 ```powershell
-$env:TRUSTREFUND_DATABASE_URL = 'postgresql+psycopg://...'
+$env:TRUSTREFUND_MIGRATION_DATABASE_URL = 'postgresql+psycopg://trustrefund_migrator:...'
 python -m app.tools.migrate_sqlite --security-db security-local/access.sqlite3 --payments-db payments-local/quotes.sqlite3 --audit-directory audit-local/tenants --confirm-writers-stopped
 # After reviewing counts and separately backing up PostgreSQL:
 python -m app.tools.migrate_sqlite --security-db security-local/access.sqlite3 --payments-db payments-local/quotes.sqlite3 --audit-directory audit-local/tenants --confirm-writers-stopped --apply
