@@ -1,8 +1,7 @@
 from __future__ import annotations
 
-import logging
-
 import asyncio
+import logging
 import unicodedata
 
 from pydantic import BaseModel, Field
@@ -10,6 +9,7 @@ from pydantic import BaseModel, Field
 from app.agents.supervisor.state import ReimbursementState
 from app.llm import ModelUnavailable, create_llm
 from app.schemas import Decision
+from app.telemetry import measured
 from app.tools.mcp import get_beneficiary
 
 
@@ -185,6 +185,7 @@ def _get_beneficiary_sync(carteirinha: str) -> dict:
     return asyncio.run(get_beneficiary(carteirinha))
 
 
+@measured("agent", "triage")
 def run_triage_agent(state: ReimbursementState) -> dict:
     logging.getLogger(__name__).debug("Workflow checkpoint")
 

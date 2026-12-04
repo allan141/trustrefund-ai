@@ -1,14 +1,17 @@
 services:
   database:
     image: postgres:16-alpine
+    command: ["postgres", "-c", "hba_file=/etc/postgresql/pg_hba.conf", "-c", "password_encryption=scram-sha-256"]
     environment:
       POSTGRES_DB: trustrefund
       POSTGRES_USER: postgres
-      POSTGRES_HOST_AUTH_METHOD: trust
+      POSTGRES_PASSWORD: ${TRUSTREFUND_POSTGRES_ADMIN_PASSWORD:?Set a unique local PostgreSQL administrator password in .env}
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256 --auth-local=peer
     ports:
       - "127.0.0.1:5433:5432"
     volumes:
       - trustrefund-postgres-data:/var/lib/postgresql/data
+      - ./docker/postgres/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d trustrefund"]
       interval: 5s
@@ -19,9 +22,13 @@ services:
 
   migrate:
     image: trustrefund-ai-agent
-    command: ["python", "-m", "app.tools.init_database"]
+    command: ["sh", "-c", "python -m app.tools.prepare_database_roles && python -m app.tools.init_database"]
     environment:
-      TRUSTREFUND_DATABASE_URL: postgresql+psycopg://postgres@database:5432/trustrefund?sslmode=disable
+      TRUSTREFUND_ADMIN_DATABASE_URL: postgresql://postgres:${TRUSTREFUND_POSTGRES_ADMIN_PASSWORD:?Set a unique local PostgreSQL administrator password in .env}@database:5432/trustrefund?sslmode=disable
+      TRUSTREFUND_MIGRATION_DATABASE_URL: postgresql+psycopg://trustrefund_migrator:${TRUSTREFUND_MIGRATOR_PASSWORD:?Set a unique migrator password in .env}@database:5432/trustrefund?sslmode=disable
+      TRUSTREFUND_MIGRATOR_PASSWORD: ${TRUSTREFUND_MIGRATOR_PASSWORD:?Set a unique migrator password in .env}
+      TRUSTREFUND_APP_PASSWORD: ${TRUSTREFUND_APP_PASSWORD:?Set a unique application password in .env}
+      TRUSTREFUND_SCHEMA_REVISION: ${TRUSTREFUND_SCHEMA_REVISION:-20261204_0002}
     depends_on:
       database:
         condition: service_healthy
@@ -30,7 +37,13 @@ services:
       - database
 
   dashboard:
-    build: ./frontend
+    build:
+      context: ./frontend
+      args:
+        VITE_TRUSTREFUND_AUTH_MODE: ${VITE_TRUSTREFUND_AUTH_MODE:-local}
+        VITE_ENTRA_CLIENT_ID: ${VITE_ENTRA_CLIENT_ID:-}
+        VITE_ENTRA_TENANT_ID: ${VITE_ENTRA_TENANT_ID:-}
+        VITE_ENTRA_API_SCOPE: ${VITE_ENTRA_API_SCOPE:-}
     depends_on:
       - agent
     ports:
@@ -70,14 +83,29 @@ services:
     environment:
       MCP_OPERADORA_URL: http://mcp:9000/mcp
       MCP_OPERADORA_TOKEN: ${MCP_OPERADORA_TOKEN:-}
-      TRUSTREFUND_DATABASE_URL: postgresql+psycopg://postgres@database:5432/trustrefund?sslmode=disable
+      TRUSTREFUND_DATABASE_URL: postgresql+psycopg://trustrefund_app:${TRUSTREFUND_APP_PASSWORD:?Set a unique application password in .env}@database:5432/trustrefund?sslmode=disable
+      TRUSTREFUND_MIGRATION_DATABASE_URL: ""
+      TRUSTREFUND_ADMIN_DATABASE_URL: ""
+      TRUSTREFUND_POSTGRES_ADMIN_PASSWORD: ""
+      TRUSTREFUND_APP_PASSWORD: ""
+      TRUSTREFUND_MIGRATOR_PASSWORD: ""
+      TRUSTREFUND_SCHEMA_REVISION: ${TRUSTREFUND_SCHEMA_REVISION:-20261204_0002}
       TRUSTREFUND_DATABASE_POOL_SIZE: ${TRUSTREFUND_DATABASE_POOL_SIZE:-4}
       TRUSTREFUND_RUNTIME_KNOWLEDGE_DIRECTORY: /srv/kb
       TRUSTREFUND_RUNTIME_INDEX_DIRECTORY: /srv/storage
       TRUSTREFUND_REFERENCE_DATE: ${TRUSTREFUND_REFERENCE_DATE:-}
       TRUSTREFUND_ENVIRONMENT: ${TRUSTREFUND_ENVIRONMENT:-development}
+      TRUSTREFUND_AUTH_MODE: ${TRUSTREFUND_AUTH_MODE:-local}
       TRUSTREFUND_GEMINI_TIMEOUT_SECONDS: ${TRUSTREFUND_GEMINI_TIMEOUT_SECONDS:-30}
       TRUSTREFUND_MCP_TIMEOUT_SECONDS: ${TRUSTREFUND_MCP_TIMEOUT_SECONDS:-12}
+      TRUSTREFUND_ENTRA_AUDIENCE: ${TRUSTREFUND_ENTRA_AUDIENCE:-}
+      TRUSTREFUND_ENTRA_ALLOWED_TENANTS: ${TRUSTREFUND_ENTRA_ALLOWED_TENANTS:-}
+      TRUSTREFUND_ENTRA_REQUIRED_SCOPE: ${TRUSTREFUND_ENTRA_REQUIRED_SCOPE:-access_as_user}
+      TRUSTREFUND_ENTRA_CLIENT_ID: ${TRUSTREFUND_ENTRA_CLIENT_ID:-}
+      TRUSTREFUND_SECRET_PROVIDER: ${TRUSTREFUND_SECRET_PROVIDER:-environment}
+      TRUSTREFUND_AZURE_KEY_VAULT_URL: ${TRUSTREFUND_AZURE_KEY_VAULT_URL:-}
+      TRUSTREFUND_OTEL_ENABLED: ${TRUSTREFUND_OTEL_ENABLED:-false}
+      APPLICATIONINSIGHTS_CONNECTION_STRING: ${APPLICATIONINSIGHTS_CONNECTION_STRING:-}
     networks:
       - edge
       - agent
@@ -108,14 +136,29 @@ services:
     environment:
       MCP_OPERADORA_URL: http://mcp:9000/mcp
       MCP_OPERADORA_TOKEN: ${MCP_OPERADORA_TOKEN:-}
-      TRUSTREFUND_DATABASE_URL: postgresql+psycopg://postgres@database:5432/trustrefund?sslmode=disable
+      TRUSTREFUND_DATABASE_URL: postgresql+psycopg://trustrefund_app:${TRUSTREFUND_APP_PASSWORD:?Set a unique application password in .env}@database:5432/trustrefund?sslmode=disable
+      TRUSTREFUND_MIGRATION_DATABASE_URL: ""
+      TRUSTREFUND_ADMIN_DATABASE_URL: ""
+      TRUSTREFUND_POSTGRES_ADMIN_PASSWORD: ""
+      TRUSTREFUND_APP_PASSWORD: ""
+      TRUSTREFUND_MIGRATOR_PASSWORD: ""
       TRUSTREFUND_DATABASE_POOL_SIZE: ${TRUSTREFUND_DATABASE_POOL_SIZE:-4}
       TRUSTREFUND_RUNTIME_KNOWLEDGE_DIRECTORY: /srv/kb
       TRUSTREFUND_RUNTIME_INDEX_DIRECTORY: /srv/storage
       TRUSTREFUND_ENVIRONMENT: ${TRUSTREFUND_ENVIRONMENT:-development}
+      TRUSTREFUND_AUTH_MODE: ${TRUSTREFUND_AUTH_MODE:-local}
+      TRUSTREFUND_SCHEMA_REVISION: ${TRUSTREFUND_SCHEMA_REVISION:-20261204_0002}
       TRUSTREFUND_GEMINI_TIMEOUT_SECONDS: ${TRUSTREFUND_GEMINI_TIMEOUT_SECONDS:-30}
       TRUSTREFUND_MCP_TIMEOUT_SECONDS: ${TRUSTREFUND_MCP_TIMEOUT_SECONDS:-12}
       TRUSTREFUND_REFERENCE_DATE: ${TRUSTREFUND_REFERENCE_DATE:-}
+      TRUSTREFUND_ENTRA_AUDIENCE: ${TRUSTREFUND_ENTRA_AUDIENCE:-}
+      TRUSTREFUND_ENTRA_ALLOWED_TENANTS: ${TRUSTREFUND_ENTRA_ALLOWED_TENANTS:-}
+      TRUSTREFUND_ENTRA_REQUIRED_SCOPE: ${TRUSTREFUND_ENTRA_REQUIRED_SCOPE:-access_as_user}
+      TRUSTREFUND_ENTRA_CLIENT_ID: ${TRUSTREFUND_ENTRA_CLIENT_ID:-}
+      TRUSTREFUND_SECRET_PROVIDER: ${TRUSTREFUND_SECRET_PROVIDER:-environment}
+      TRUSTREFUND_AZURE_KEY_VAULT_URL: ${TRUSTREFUND_AZURE_KEY_VAULT_URL:-}
+      TRUSTREFUND_OTEL_ENABLED: ${TRUSTREFUND_OTEL_ENABLED:-false}
+      APPLICATIONINSIGHTS_CONNECTION_STRING: ${APPLICATIONINSIGHTS_CONNECTION_STRING:-}
     networks:
       - edge
       - agent

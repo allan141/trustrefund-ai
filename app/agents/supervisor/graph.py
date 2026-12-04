@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-
 import os
 import re
 from datetime import date, datetime
@@ -13,7 +12,10 @@ from langgraph.graph import END, START, StateGraph
 
 from app.agents.document.agent import run_document_agent
 from app.agents.policy.agent import retriever, run_policy_agent
-from app.agents.policy.validator import validate_candidate_rules, validate_procedure_code
+from app.agents.policy.validator import (
+    validate_candidate_rules,
+    validate_procedure_code,
+)
 from app.agents.supervisor.followup import answer_closed_claim
 from app.agents.supervisor.state import ReimbursementState
 from app.agents.triage.agent import run_triage_agent
@@ -22,13 +24,12 @@ from app.calculation.reimbursement import (
     calculate_base_reimbursement,
     determine_decision,
 )
+from app.telemetry import measured
 from app.tools.mcp import (
     ProtocolApprovalRequired,
-    open_protocol,
     get_claim_history,
+    open_protocol,
 )
-from app.telemetry import measured
-
 
 # ==================================================
 # CONVERSÕES SEGURAS
@@ -1367,6 +1368,7 @@ def _answer_outcome_followup(
     return None
 
 
+@measured("agent", "supervisor")
 async def supervisor(
     state: ReimbursementState,
 ) -> dict:

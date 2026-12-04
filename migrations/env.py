@@ -10,9 +10,10 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-database_url = os.getenv("TRUSTREFUND_DATABASE_URL", "").strip()
+database_url = (os.getenv("TRUSTREFUND_MIGRATION_DATABASE_URL")
+                or os.getenv("TRUSTREFUND_DATABASE_URL", "")).strip()
 if not database_url:
-    raise RuntimeError("TRUSTREFUND_DATABASE_URL is required for Alembic migrations.")
+    raise RuntimeError("TRUSTREFUND_MIGRATION_DATABASE_URL is required for Alembic migrations.")
 config.set_main_option("sqlalchemy.url", database_url.replace("%", "%%"))
 
 

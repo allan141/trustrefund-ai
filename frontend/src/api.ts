@@ -14,10 +14,11 @@ export class ApiError extends Error {
   constructor(readonly status: number, message: string) { super(message); }
 }
 
-export function client(token: string, onUnauthorized: () => void, sessionSignal?: AbortSignal) {
+export function client(token: string | (() => Promise<string>), onUnauthorized: () => void, sessionSignal?: AbortSignal) {
   return async function request<T>(path: string, options: RequestInit = {}, accepted = [200]) {
     const headers = new Headers(options.headers);
-    headers.set('Authorization', `Bearer ${token}`);
+    const accessToken = typeof token === 'function' ? await token() : token;
+    headers.set('Authorization', `Bearer ${accessToken}`);
     if (options.body) headers.set('Content-Type', 'application/json');
     let response: Response;
     const signal = sessionSignal && options.signal

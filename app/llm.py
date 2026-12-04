@@ -45,7 +45,12 @@ def load_environment() -> None:
 
 def model_settings() -> tuple[str, str]:
     load_environment()
-    key = os.getenv("GEMINI_API_KEY")
+    from app.secrets import SecretUnavailable, configured_secret
+
+    try:
+        key = configured_secret("GEMINI_API_KEY")
+    except SecretUnavailable:
+        key = None
     endpoint = os.getenv("GEMINI_BASE_URL")
     if not key or not key.strip():
         raise ModelConfigurationError("Set GEMINI_API_KEY in the environment or .env.")

@@ -192,9 +192,9 @@ def _insert_idempotently(db, table: str, row: dict[str, Any]) -> None:
 
 
 def apply_records(records: dict[str, list[dict[str, Any]]]) -> None:
-    url = configured_database_url()
+    url = os.getenv("TRUSTREFUND_MIGRATION_DATABASE_URL", "").strip() or configured_database_url()
     if not url:
-        raise MigrationError("TRUSTREFUND_DATABASE_URL is required when --apply is specified.")
+        raise MigrationError("TRUSTREFUND_MIGRATION_DATABASE_URL is required when --apply is specified.")
     url = url.replace("postgresql+psycopg://", "postgresql://", 1)
     with psycopg.connect(url, row_factory=dict_row) as db:
         revision = db.execute("SELECT version_num FROM alembic_version").fetchone()

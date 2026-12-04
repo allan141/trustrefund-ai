@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { BadgeCheck, Blocks, Bot, ChevronDown, ChevronsUpDown, ClipboardList, Fingerprint, LayoutGrid, LogOut, Menu, Moon,
   Scale, Settings2, ShieldCheck, Sun, Users, WalletCards, X } from 'lucide-react';
 import { client, type Profile } from './api';
+import { acquireEntraAccessToken, beginEntraLogin, endEntraSession, entraMode, restoreEntraSession } from './entraAuth';
 import { Access, AgentCommerce, Assistant, type Session } from './tools';
 import { Approvals, AuditTrail, Claims, Identity, Overview } from './workspace';
 import { ErrorNotice, Pill, errorText } from './ui';
@@ -50,8 +51,29 @@ function App() {
     signIn(undefined); setSessions([]); setPage('overview'); setEntry(''); setMobile(false); setStatus(''); setResetArmed(false);
   }, []);
   const unauthorized = useCallback(() => { leave(); setLoginError('Your credential expired or was revoked. Sign in again.'); }, [leave]);
-  const api = useMemo(() => client(session?.token ?? '', unauthorized, sessionAbort.current?.signal),
-    [session?.token, unauthorized]);
+  const tokenProvider = useCallback(async () => entraMode ? acquireEntraAccessToken() : session?.token ?? '', [session?.token]);
+  const api = useMemo(() => client(tokenProvider, unauthorized, sessionAbort.current?.signal),
+    [tokenProvider, unauthorized]);
+  useEffect(() => {
+    if (!entraMode) return;
+    let cancelled = false;
+    void (async () => {
+      setBusy(true);
+      try {
+        const token = await restoreEntraSession();
+        if (!token || cancelled) return;
+        const profile = (await client(token, () => undefined)<Profile>('/workspace/v1/me')).data;
+        if (cancelled) return;
+        sessionAbort.current = new AbortController();
+        signIn({ token: '', profile });
+      } catch (error) {
+        if (!cancelled) setLoginError(errorText(error));
+      } finally {
+        if (!cancelled) setBusy(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
   useEffect(() => {
     if (!mobile) return;
     const close = (event: KeyboardEvent) => { if (event.key === 'Escape') setMobile(false); };
@@ -68,6 +90,10 @@ function App() {
     if (busy) return;
     setBusy(true); setLoginError('');
     try {
+      if (entraMode) {
+        await beginEntraLogin();
+        return;
+      }
       const token = entry.trim();
       const profile = (await client(token, () => undefined)<Profile>('/workspace/v1/me')).data;
       sessionAbort.current = new AbortController();
@@ -85,12 +111,12 @@ function App() {
   if (!session) return <div className="login" data-theme={theme}>
     <div className="login-brand"><Brand/></div>
     <main className="login-box panel"><span className="metric-icon indigo"><ShieldCheck size={22}/></span>
-      <h1>Sign in to TrustRefund AI</h1><p>Use the individual access credential issued for your organization.</p>
+      <h1>Sign in to TrustRefund AI</h1><p>{entraMode ? 'Continue with your organization account.' : 'Use the individual access credential issued for your organization.'}</p>
       <form onSubmit={event => void login(event)}>
-        <label>Access credential<input autoComplete="off" type="password" value={entry} onChange={event => setEntry(event.target.value)}
-          required maxLength={128} placeholder="Enter your credential"/></label>
+        {!entraMode && <label>Access credential<input autoComplete="off" type="password" value={entry} onChange={event => setEntry(event.target.value)}
+          required maxLength={128} placeholder="Enter your credential"/></label>}
         {loginError && <ErrorNotice message={loginError}/>}
-        <button disabled={busy || !entry.trim()}>{busy ? 'Signing in…' : 'Sign in'}</button>
+        <button disabled={busy || (!entraMode && !entry.trim())}>{busy ? 'Signing in…' : entraMode ? 'Sign in with Microsoft' : 'Sign in'}</button>
       </form>
     </main>
   </div>;
@@ -135,7 +161,10 @@ function App() {
         <span>{labels[0]}</span><ChevronDown size={12} className="crumb-divider"/><strong>{title}</strong>
       </div><div className="toolbar"><Pill tone="indigo">Synthetic workspace</Pill><button className="icon-button" aria-label="Toggle color theme" onClick={toggleTheme}>{theme === 'light' ? <Moon size={19}/> : <Sun size={19}/>}</button>
         <div className="user-label"><span className="avatar">{profile.subject.slice(0, 2).toUpperCase()}</span><strong>{profile.subject}</strong></div>
-        <button className="icon-button" aria-label="Sign out" onClick={() => { leave(); setLoginError(''); }}><LogOut size={18}/></button>
+        <button className="icon-button" aria-label="Sign out" onClick={() => {
+          if (entraMode) void endEntraSession().catch(() => { leave(); });
+          leave(); setLoginError('');
+        }}><LogOut size={18}/></button>
       </div></header>
       <main id="content" className="content"><div className="page-heading"><div><h1>{title}</h1><p>{descriptions[page]}</p></div><span className="environment"><i/> Testnet environment</span></div>
         {content}<footer>TrustRefund AI <span>·</span> Synthetic operations workspace</footer>

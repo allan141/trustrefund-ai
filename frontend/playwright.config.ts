@@ -1,7 +1,8 @@
 import { defineConfig } from '@playwright/test';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 
-const python = process.platform === 'win32' ? '.venv\\Scripts\\python.exe' : '.venv/bin/python';
+process.env.TRUSTREFUND_E2E_RUN_ID ??= randomUUID();
 export default defineConfig({
   testDir: './tests',
   fullyParallel: false,
@@ -10,9 +11,6 @@ export default defineConfig({
   expect: { timeout: 15_000 },
   outputDir: 'test-results',
   use: { baseURL: 'http://127.0.0.1:5174', channel: 'chrome', trace: 'off' },
-  webServer: [
-    { command: `${python} frontend/tests/backend.py`, cwd: path.resolve('..'), port: 8002, timeout: 90_000 },
-    { command: 'npm run dev -- --port 5174 --bypass-lock', env: { TRUSTREFUND_API_ORIGIN: 'http://127.0.0.1:8002' },
-      port: 5174, timeout: 40_000 },
-  ],
+  globalSetup: path.resolve('tests/global-setup.ts'),
+  globalTeardown: path.resolve('tests/global-teardown.ts'),
 });

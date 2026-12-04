@@ -1,18 +1,18 @@
 from __future__ import annotations
 
-import json
 import hashlib
+import json
 import os
 from typing import Any
 
 import anyio
 import httpx
-
-from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
-from app.tools.agent_trust import require_protocol_identity
+
 from app.security import access_store, insurer_principal
 from app.telemetry import span
+from app.tools.agent_trust import require_protocol_identity
+from mcp import ClientSession
 
 READ_TOOLS = {"consultar_beneficiario", "consultar_historico"}
 
@@ -40,7 +40,13 @@ def _timeout_seconds() -> float:
 
 def _config() -> tuple[str, str]:
     url = os.getenv("MCP_OPERADORA_URL", "").strip()
-    token = os.getenv("MCP_OPERADORA_TOKEN", "").strip()
+    from app.secrets import SecretUnavailable, configured_secret
+
+    token: str | None
+    try:
+        token = configured_secret("MCP_OPERADORA_TOKEN").strip()
+    except SecretUnavailable:
+        token = None
 
     if not url:
         raise RuntimeError("MCP_OPERADORA_URL não configurada")
@@ -67,11 +73,16 @@ async def _call_tool(
         access_store().consume_approval(principal, approval_id, digest)
     else:
         raise PermissionError("Insurer tool is not allowlisted.")
-    with span("mcp", nome):
+    operation = {
+        "consultar_beneficiario": "insurer_lookup",
+        "consultar_historico": "insurer_history",
+        "abrir_protocolo": "protocol_open",
+    }[nome]
+    with span("mcp", operation):
         try:
             with anyio.fail_after(_timeout_seconds()):
                 return await _exchange(nome, argumentos)
-        except Exception:
+        except Exception:  # noqa: BLE001 - remote MCP errors are normalized and redacted
             raise InsurerUnavailable("Insurer response unavailable.") from None
 
 
@@ -97,23 +108,16 @@ async def _exchange(nome: str, argumentos: dict[str, Any]) -> dict:
         "Authorization": f"Bearer {token}",
     }
 
-    async with httpx.AsyncClient(headers=headers, timeout=_timeout_seconds()) as http_client:
-        async with streamable_http_client(
+    async with (
+        httpx.AsyncClient(headers=headers, timeout=_timeout_seconds()) as http_client,
+        streamable_http_client(
             url,
             http_client=http_client,
-        ) as (read_stream, write_stream, _):
-
-            async with ClientSession(
-                read_stream,
-                write_stream,
-            ) as session:
-
-                await session.initialize()
-
-                resultado = await session.call_tool(
-                    nome,
-                    argumentos,
-                )
+        ) as (read_stream, write_stream, _),
+        ClientSession(read_stream, write_stream) as session,
+    ):
+        await session.initialize()
+        resultado = await session.call_tool(nome, argumentos)
 
     return _parse_response(resultado, nome, argumentos["carteirinha"])
 

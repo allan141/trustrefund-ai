@@ -5,12 +5,12 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 
 from __future__ import annotations
 
-from contextlib import AsyncExitStack, asynccontextmanager
-from decimal import Decimal, InvalidOperation
 import json
 import os
 import re
 import unicodedata
+from contextlib import AsyncExitStack, asynccontextmanager
+from decimal import Decimal, InvalidOperation
 from typing import Annotated
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -23,37 +23,43 @@ from fastapi.responses import JSONResponse
 from langchain_core.messages import HumanMessage
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
+from app import audit, payments, workspace
 from app.agents.supervisor.graph import (
-    configure_checkpointer,
     checkpointer,
+    configure_checkpointer,
     graph,
 )
-from app.llm import ModelUnavailable, load_environment
-from app import audit, payments, workspace
-from app.security import Principal, access_store, current_principal, require
-from app.request_limits import BodyLimit
-from app.telemetry import RequestTelemetry
-from app.checkpoints import postgres_checkpointer
+from app.checkpoints import postgres_checkpointer, tenant_postgres_checkpointer
 from app.database import (
+    application_role_is_safe,
     check_database,
     close_pools,
     configured_database_url,
     current_schema_revision,
     expected_schema_revision,
+    postgres_configured,
 )
-from app.tools.mcp import InsurerUnavailable, open_protocol
+from app.llm import ModelUnavailable, load_environment
+from app.observability import configure_azure_monitor
+from app.request_limits import BodyLimit
+from app.runtime_config import production_environment, validate_runtime_configuration
 from app.schemas import (
     ChatRequest,
     ChatResponse,
     Decision,
 )
+from app.secrets import close_secret_resolver
+from app.security import Principal, access_store, current_principal, require
+from app.telemetry import RequestTelemetry
+from app.tools.mcp import InsurerUnavailable, open_protocol
 
-
+configure_azure_monitor()
 load_environment()
 
 
 @asynccontextmanager
 async def lifespan(application: FastAPI):
+    validate_runtime_configuration()
     database_url = configured_database_url()
     if database_url:
         revision = current_schema_revision()
@@ -72,11 +78,15 @@ async def lifespan(application: FastAPI):
             application.state.checkpointer_ready = False
             application.state.persistence_ready = False
             close_pools()
+            close_secret_resolver()
 
 
 app = FastAPI(
     title="Agente de Reembolso",
     lifespan=lifespan,
+    docs_url=None if production_environment() else "/docs",
+    redoc_url=None if production_environment() else "/redoc",
+    openapi_url=None if production_environment() else "/openapi.json",
 )
 app.include_router(audit.router)
 app.include_router(payments.router)
@@ -97,6 +107,53 @@ app.add_middleware(
     expose_headers=["X-Audit-Event-Id", "X-Conversation-Closed", "X-Request-Id", "Payment-Required", "Payment-Response"],
 )
 app.add_middleware(RequestTelemetry)
+
+
+class SecurityHeaders:
+    def __init__(self, application):
+        self.application = application
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.application(scope, receive, send)
+
+        async def secured(message):
+            if message["type"] == "http.response.start":
+                headers = list(message.get("headers", []))
+                headers.extend([
+                    (b"x-content-type-options", b"nosniff"),
+                    (b"x-frame-options", b"DENY"),
+                    (b"referrer-policy", b"no-referrer"),
+                    (b"permissions-policy", b"camera=(), microphone=(), geolocation=()"),
+                    (b"content-security-policy", b"default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"),
+                ])
+                message = {**message, "headers": headers}
+            await send(message)
+
+        await self.application(scope, receive, secured)
+
+
+app.add_middleware(SecurityHeaders)
+
+
+def request_checkpoint_backend(scope: str):
+    """Bind authentication and checkpoint operations to one request lifecycle."""
+    async def resolve(principal: Principal = Depends(require(scope))):  # noqa: B008
+        if postgres_configured():
+            from app.agents.supervisor.graph import builder
+            from app.telemetry import span
+
+            with span("database", "langgraph_checkpoint"):
+                async with tenant_postgres_checkpointer(principal.tenant) as saver:
+                    yield principal, builder.compile(checkpointer=saver), saver
+        else:
+            yield principal, graph, checkpointer
+
+    return resolve
+
+
+chat_checkpoint_backend = request_checkpoint_backend("chat:run")
+reset_checkpoint_backend = request_checkpoint_backend("sessions:reset")
 
 
 @app.exception_handler(RequestValidationError)
@@ -178,6 +235,7 @@ def readiness(request: Request) -> dict:
         raise HTTPException(503, "Service dependencies are not ready.")
     if configured_database_url() and (
         not check_database() or current_schema_revision() != expected_schema_revision()
+        or not application_role_is_safe()
     ):
         raise HTTPException(503, "Service dependencies are not ready.")
     return {"status": "ready"}
@@ -190,14 +248,16 @@ def readiness(request: Request) -> dict:
 async def chat(
     req: ChatRequest,
     response: Response,
-    principal: Annotated[Principal, Depends(require("chat:run"))],
+    backend: Annotated[tuple, Depends(chat_checkpoint_backend)],
     audit_operation: Annotated[UUID | None, Header(alias="X-Audit-Operation-Id")] = None,
 ) -> ChatResponse:
+
+    principal, agent_graph, request_checkpointer = backend
 
     response.headers["Cache-Control"] = "no-store"
     thread_id = json.dumps([principal.tenant, principal.subject, req.session_id], separators=(",", ":"))
     if req.anexo is None and _requests_closure(req.mensagem):
-        await checkpointer.adelete_thread(thread_id)
+        await request_checkpointer.adelete_thread(thread_id)
         access_store().remove_session(principal.tenant, thread_id)
         response.headers["X-Conversation-Closed"] = "true"
         return ChatResponse(resposta="Conversa encerrada. Se precisar de ajuda novamente, inicie uma nova sessão.")
@@ -217,7 +277,7 @@ async def chat(
     }
 
     if req.anexo is not None:
-        prior = (await graph.aget_state(config)).values
+        prior = (await agent_graph.aget_state(config)).values
         previous = prior.get("anexo_atual") or {}
         if prior.get("decisao") in {Decision.APROVADO, Decision.APROVADO_PARCIAL, Decision.NEGADO} and (
             previous.get("base64") == req.anexo.base64
@@ -259,7 +319,7 @@ async def chat(
 
     context = current_principal.set(principal)
     try:
-        estado_final = await graph.ainvoke(entrada, config=config)
+        estado_final = await agent_graph.ainvoke(entrada, config=config)
     except (ModelUnavailable, InsurerUnavailable):
         raise HTTPException(503, "O serviço de análise está temporariamente indisponível.") from None
     finally:
@@ -378,11 +438,12 @@ async def chat(
 
 
 @app.post("/reset")
-async def reset(principal: Annotated[Principal, Depends(require("sessions:reset"))]) -> dict:
+async def reset(backend: Annotated[tuple, Depends(reset_checkpoint_backend)]) -> dict:
+    principal, _, request_checkpointer = backend
     store = access_store()
     sessions = store.active_sessions(principal.tenant)
     for session_id in sessions:
-        await checkpointer.adelete_thread(
+        await request_checkpointer.adelete_thread(
             session_id
         )
         store.remove_session(principal.tenant, session_id)
@@ -445,7 +506,7 @@ async def execute_protocol(approval_id: UUID, request: ProtocolExecution, respon
         raise
     except PermissionError:
         raise HTTPException(403, "Protocol execution denied.") from None
-    except Exception:
+    except Exception:  # noqa: BLE001 - external protocol failures must not leak payloads
         raise HTTPException(503, "Protocol result unavailable. Reconcile before attempting again.") from None
     finally:
         current_principal.reset(context)

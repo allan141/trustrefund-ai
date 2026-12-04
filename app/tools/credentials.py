@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 
 from app.security import AccessStore, ROLES
+from app.database import postgres_configured
 
 
 def main():
@@ -21,10 +22,13 @@ def main():
     issue.add_argument("--output", type=Path, required=True)
     revoke = commands.add_parser("revoke")
     revoke.add_argument("credential_id")
+    revoke.add_argument("--tenant")
     args = parser.parse_args()
     db = AccessStore(args.database)
     if args.command == "revoke":
-        if not db.revoke(args.credential_id):
+        if postgres_configured() and not args.tenant:
+            parser.error("--tenant is required when revoking a shared PostgreSQL credential.")
+        if not db.revoke(args.credential_id, args.tenant):
             parser.error("Active credential not found.")
         return
     fd = os.open(args.output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)

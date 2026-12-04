@@ -22,7 +22,12 @@ from uuid import uuid4
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from app.database import configured_database_url, ensure_tenant, postgres_configured
+from app.database import (
+    configured_database_url,
+    ensure_tenant,
+    postgres_configured,
+    tenant_scope,
+)
 from app.database import connect as database_connect
 
 ROLES = {
@@ -95,15 +100,19 @@ class AccessStore:
                    tenant TEXT NOT NULL, subject TEXT NOT NULL, session_id TEXT NOT NULL,
                    thread_id TEXT NOT NULL UNIQUE, updated_at TEXT NOT NULL,
                    PRIMARY KEY(tenant,subject,session_id),
-                   FOREIGN KEY (tenant) REFERENCES tenants(id) ON DELETE CASCADE);"""
+                   FOREIGN KEY (tenant) REFERENCES tenants(id) ON DELETE CASCADE);
+                   CREATE TABLE IF NOT EXISTS external_identities (
+                   issuer_tenant_id TEXT NOT NULL, object_id TEXT NOT NULL, tenant TEXT NOT NULL,
+                   subject TEXT NOT NULL, role TEXT NOT NULL, scopes TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1,
+                   PRIMARY KEY(issuer_tenant_id,object_id), FOREIGN KEY (tenant) REFERENCES tenants(id) ON DELETE CASCADE);"""
                 )
                 with closing(self.connect()) as db:
                     db.execute("INSERT OR IGNORE INTO tenants(id) SELECT DISTINCT tenant FROM credentials")
                     db.execute("CREATE INDEX IF NOT EXISTS ix_approvals_tenant_state_expiry ON approvals(tenant,state,expires)")
                     db.execute("CREATE INDEX IF NOT EXISTS ix_session_registry_tenant_updated ON session_registry(tenant,updated_at)")
 
-    def connect(self):
-        return database_connect(self.path, timeout=5)
+    def connect(self, **context):
+        return database_connect(self.path, timeout=5, **context)
 
     def issue(self, tenant: str, subject: str, role: str, scopes: set[str], ttl: int,
               replace_id: str | None = None) -> tuple[str, str]:
@@ -114,7 +123,7 @@ class AccessStore:
             raise ValueError("Invalid identity, role, scopes or lifetime.")
         token = secrets.token_urlsafe(32)
         credential_id = str(uuid4())
-        with closing(self.connect()) as db:
+        with closing(self.connect(tenant=tenant)) as db:
             db.execute("BEGIN IMMEDIATE")
             ensure_tenant(db, tenant)
             if replace_id:
@@ -132,8 +141,8 @@ class AccessStore:
         security_event("credential_rotated" if replace_id else "credential_issued", "success")
         return credential_id, token
 
-    def revoke(self, credential_id: str) -> bool:
-        with closing(self.connect()) as db:
+    def revoke(self, credential_id: str, tenant: str | None = None) -> bool:
+        with closing(self.connect(tenant=tenant)) as db:
             result = db.execute("UPDATE credentials SET revoked=1 WHERE id=? AND revoked=0", (credential_id,))
         security_event("credential_revoked", "success" if result.rowcount else "not_found")
         return bool(result.rowcount)
@@ -142,7 +151,7 @@ class AccessStore:
         if not CREDENTIAL_FORMAT.fullmatch(token):
             return None
         digest = hashlib.sha256(token.encode()).hexdigest()
-        with closing(self.connect()) as db:
+        with closing(self.connect(credential_digest=digest)) as db:
             row = db.execute("SELECT * FROM credentials WHERE digest=? AND revoked=0 AND expires>?",
                              (digest, int(time.time()))).fetchone()
         if row is None or not hmac.compare_digest(row["digest"], digest):
@@ -267,22 +276,40 @@ def access_store() -> AccessStore:
 
 
 def require(scope: str | None):
-    def authorize(credentials: Annotated[HTTPAuthorizationCredentials | None,
-                                        Depends(HTTPBearer(auto_error=False))]) -> Principal:
-        db = access_store() if credentials else None
-        principal = db.authenticate(credentials.credentials) if db and credentials else None
+    async def authorize(credentials: Annotated[HTTPAuthorizationCredentials | None,
+                                               Depends(HTTPBearer(auto_error=False))]):
+        mode = os.getenv("TRUSTREFUND_AUTH_MODE", "local").strip().lower()
+        if mode == "entra":
+            from app.entra import authenticate_access_token
+
+            principal = await authenticate_access_token(credentials.credentials) if credentials else None
+            db = access_store() if principal else None
+        elif mode == "local":
+            if os.getenv("TRUSTREFUND_ENVIRONMENT", "development").strip().lower() not in {"development", "test"}:
+                raise HTTPException(503, "Local authentication is disabled outside development and test environments.")
+            db = access_store() if credentials else None
+            principal = db.authenticate(credentials.credentials) if db and credentials else None
+        else:
+            raise HTTPException(503, "Authentication provider is not configured.")
         if principal is None:
             security_event("authentication", "denied")
             raise HTTPException(401, "Valid credentials required.", headers={"WWW-Authenticate": "Bearer"})
         if scope is not None and scope not in principal.scopes:
             security_event("authorization", "denied")
             raise HTTPException(403, "Permission denied.")
-        db.consume(principal, "requests", 60, 60)
-        if scope == "chat:run":
-            db.consume(principal, "chat", 86400, 100)
-            db.consume(Principal(principal.tenant, "", frozenset()), "organization-chat", 86400, 1000)
-        security_event("authorization", "allowed")
-        return principal
+        context = tenant_scope(principal.tenant)
+        context.__enter__()
+        principal_context = current_principal.set(principal)
+        try:
+            db.consume(principal, "requests", 60, 60)
+            if scope == "chat:run":
+                db.consume(principal, "chat", 86400, 100)
+                db.consume(Principal(principal.tenant, "", frozenset()), "organization-chat", 86400, 1000)
+            security_event("authorization", "allowed")
+            yield principal
+        finally:
+            current_principal.reset(principal_context)
+            context.__exit__(None, None, None)
     return authorize
 
 

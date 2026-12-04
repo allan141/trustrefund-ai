@@ -1,15 +1,14 @@
 from __future__ import annotations
 
 import logging
-
 import re
 import unicodedata
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
 from app.agents.policy.models import (
-    PolicyAnalysis,
     ExtractedUnitValue,
+    PolicyAnalysis,
 )
 from app.agents.policy.validator import (
     validate_candidate_rules,
@@ -18,7 +17,7 @@ from app.agents.policy.validator import (
 from app.agents.supervisor.state import ReimbursementState
 from app.llm import create_llm
 from app.rag.retriever import HybridRetriever
-
+from app.telemetry import measured
 
 retriever = HybridRetriever()
 llm = create_llm()
@@ -1227,6 +1226,7 @@ def _select_unit_cap(
 # AGENTE
 # ==================================================
 
+@measured("agent", "policy")
 def run_policy_agent(
     state: ReimbursementState,
 ) -> dict:
