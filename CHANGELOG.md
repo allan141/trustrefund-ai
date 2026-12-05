@@ -1,5 +1,13 @@
 # Changelog
 
+## Phase 03.1 — Integrated security validation
+
+- Added HMAC-authenticated PostgreSQL tenant context, protected key storage, fail-closed RLS helper functions, and a controlled key-rotation command.
+- Fixed missing PostgreSQL commits for sessions, quotas, credential revocation, approvals, audit transitions, workspace snapshots, and simulated commerce records.
+- Corrected PostgreSQL opt-in tests to use authenticated tenant context and the tenant-scoped LangGraph checkpointer.
+- Added integration checks for forged session settings, absent/invalid tenant context, cross-tenant DML, runtime role limits, pool reuse, and checkpoint isolation.
+- Added the key-bearing Alembic revision `20261204_0003`; offline SQL emission is refused to prevent disclosing key material.
+
 ## Unreleased
 
 ### Phase 04

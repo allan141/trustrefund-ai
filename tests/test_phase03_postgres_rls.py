@@ -42,10 +42,42 @@ def test_rls_isolates_tenants_and_clears_reused_connection_context(rls_database)
         for tenant in (tenant_a, tenant_b, tenant_a):
             with tenant_scope(tenant), closing(connect(None)) as db:
                 process_ids.append(db.execute("SELECT pg_backend_pid() AS id").fetchone()["id"])
-                rows = db.execute("SELECT id FROM credentials").fetchall()
-                assert rows and all(row["id"] for row in rows)
+                rows = db.execute("SELECT id,tenant FROM credentials").fetchall()
+                assert rows and all(row["id"] and row["tenant"] == tenant for row in rows)
                 assert db.execute("SELECT id FROM tenants WHERE id=?", (tenant_b if tenant != tenant_b else tenant_a,)).fetchone() is None
+                other_rows = db.execute("SELECT id FROM credentials WHERE tenant=?", (tenant_b if tenant == tenant_a else tenant_a,))
+                assert other_rows.fetchone() is None
+                assert other_rows.rowcount == 0
+                updated = db.execute("UPDATE credentials SET revoked=1 WHERE tenant=?", (tenant_b if tenant == tenant_a else tenant_a,))
+                assert updated.rowcount == 0
+                deleted = db.execute("DELETE FROM credentials WHERE tenant=?", (tenant_b if tenant == tenant_a else tenant_a,))
+                assert deleted.rowcount == 0
         assert process_ids[0] == process_ids[1] == process_ids[2]
+
+        with tenant_scope(tenant_a), closing(connect(None)) as db:
+            db.execute("SELECT set_config('app.tenant_id', ?, true)", (tenant_b,))
+            assert db.execute("SELECT id FROM credentials WHERE tenant=?", (tenant_b,)).fetchone() is None
+            role = db.execute(
+                "SELECT r.rolsuper,r.rolbypassrls,pg_has_role(current_user,'trustrefund_migrator','MEMBER') AS can_migrate "
+                "FROM pg_roles r WHERE r.rolname=current_user"
+            ).fetchone()
+            assert role == {"rolsuper": False, "rolbypassrls": False, "can_migrate": False}
+            table = db.execute(
+                "SELECT c.relforcerowsecurity,pg_get_userbyid(c.relowner) AS owner "
+                "FROM pg_class c WHERE c.oid='public.tenants'::regclass"
+            ).fetchone()
+            assert table == {"relforcerowsecurity": True, "owner": "trustrefund_migrator"}
+
+        with tenant_scope(tenant_a), closing(connect(None)) as db, pytest.raises(InsufficientPrivilege):
+            db.execute("SET ROLE trustrefund_migrator")
+
+        with tenant_scope(None), closing(connect(None)) as db:
+            assert db.execute("SELECT id FROM tenants").fetchall() == []
+            with pytest.raises(InsufficientPrivilege):
+                db.execute("INSERT INTO tenants(id) VALUES (?)", (tenant_a,))
+
+        with pytest.raises(ValueError), tenant_scope("invalid/tenant"):
+            pass
 
         with tenant_scope(tenant_a), closing(connect(None)) as db, pytest.raises(InsufficientPrivilege):
             db.execute(
@@ -58,6 +90,7 @@ def test_rls_isolates_tenants_and_clears_reused_connection_context(rls_database)
             with tenant_scope(tenant), closing(connect(None)) as db:
                 db.execute("DELETE FROM credentials WHERE tenant=?", (tenant,))
                 db.execute("DELETE FROM tenants WHERE id=?", (tenant,))
+                db.commit()
 
 
 @pytest.mark.anyio

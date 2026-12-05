@@ -151,6 +151,7 @@ def test_production_configuration_requires_entra_tls_and_https_origins(monkeypat
     monkeypatch.setenv("TRUSTREFUND_ENTRA_ALLOWED_TENANTS", str(uuid4()))
     monkeypatch.setenv("TRUSTREFUND_DATABASE_URL", f"postgresql://app@db/trustrefund?sslmode=verify-full&sslrootcert={cert}")
     monkeypatch.setenv("TRUSTREFUND_SECRET_PROVIDER", "container-app")
+    monkeypatch.setenv("TRUSTREFUND_RLS_CONTEXT_SECRET", "synthetic-context-secret-" + "a" * 32)
     monkeypatch.setenv("TRUSTREFUND_CORS_ORIGINS", "https://dashboard.example.test")
     validate_runtime_configuration()
     monkeypatch.setenv("TRUSTREFUND_CORS_ORIGINS", "https://localhost")
@@ -186,10 +187,25 @@ def test_key_vault_secret_rotation_cache_and_failure_are_sanitized():
     assert "secret-value-must-not-escape" not in str(error.value)
 
 
-def test_pool_checkout_sets_and_clears_all_tenant_context_values():
+def test_rls_context_signature_is_bound_to_all_identity_fields():
+    from app.database import tenant_context_signature
+
+    secret = "synthetic-context-secret-" + "a" * 32
+    signature = tenant_context_signature("org-a", "digest-a", "entra-tenant", "entra-object", secret=secret)
+    assert len(signature) == 64
+    assert signature != tenant_context_signature("org-b", "digest-a", "entra-tenant", "entra-object", secret=secret)
+    assert signature != tenant_context_signature("org-a", "digest-a", "entra-tenant", "other-object", secret=secret)
+    with pytest.raises(RuntimeError):
+        tenant_context_signature("org-a", secret="short")
+
+
+def test_pool_checkout_sets_and_clears_all_tenant_context_values(monkeypatch):
     from psycopg.pq import TransactionStatus
 
     from app.database import PooledConnection
+
+    secret = "synthetic-context-secret-" + "a" * 32
+    monkeypatch.setenv("TRUSTREFUND_RLS_CONTEXT_SECRET", secret)
 
     class Connection:
         autocommit = True
@@ -227,9 +243,14 @@ def test_pool_checkout_sets_and_clears_all_tenant_context_values():
         params for query, params in connection.calls
         if query == "SELECT set_config(%s, %s, true)"
     ]
+    from app.database import tenant_context_signature
+
     assert transaction_settings == [
         ("app.tenant_id", "org-a"), ("app.credential_digest", "digest-a"),
         ("app.external_tid", "entra-tenant"), ("app.external_oid", "entra-object"),
+        ("app.context_signature", tenant_context_signature(
+            "org-a", "digest-a", "entra-tenant", "entra-object", secret=secret,
+        )),
     ] * 2
     assert connection.info.transaction_status == TransactionStatus.IDLE
     assert pool.returned == (connection, False)

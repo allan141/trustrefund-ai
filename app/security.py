@@ -144,6 +144,7 @@ class AccessStore:
     def revoke(self, credential_id: str, tenant: str | None = None) -> bool:
         with closing(self.connect(tenant=tenant)) as db:
             result = db.execute("UPDATE credentials SET revoked=1 WHERE id=? AND revoked=0", (credential_id,))
+            db.commit()
         security_event("credential_revoked", "success" if result.rowcount else "not_found")
         return bool(result.rowcount)
 
@@ -161,7 +162,7 @@ class AccessStore:
 
     def consume(self, principal: Principal, bucket: str, seconds: int, limit: int) -> None:
         window = int(time.time()) // seconds * seconds
-        with closing(self.connect()) as db:
+        with closing(self.connect(tenant=principal.tenant)) as db:
             ensure_tenant(db, principal.tenant)
             if postgres_configured():
                 db.execute("DELETE FROM counters WHERE window_start<?", (window - 86400,))
@@ -177,12 +178,13 @@ class AccessStore:
                        ON CONFLICT(tenant,subject,window,bucket) DO UPDATE SET count=count+1
                        RETURNING count""", (principal.tenant, principal.subject, window, bucket),
                 ).fetchone()["count"]
+            db.commit()
         if count > limit:
             security_event("quota", "denied")
             raise HTTPException(429, "Request limit exceeded.", headers={"Retry-After": str(seconds)})
 
     def request_approval(self, principal: Principal, digest: str) -> str:
-        with closing(self.connect()) as db:
+        with closing(self.connect(tenant=principal.tenant)) as db:
             db.execute("BEGIN IMMEDIATE")
             now = int(time.time())
             if postgres_configured():
@@ -208,19 +210,20 @@ class AccessStore:
         return approval_id
 
     def consume_approval(self, principal: Principal, approval_id: str, digest: str) -> None:
-        with closing(self.connect()) as db:
+        with closing(self.connect(tenant=principal.tenant)) as db:
             result = db.execute(
                 """UPDATE approvals SET state='consumed' WHERE id=? AND tenant=? AND requester=?
                    AND payload_digest=? AND state='approved' AND expires>?""",
                 (approval_id, principal.tenant, principal.subject, digest, int(time.time())),
             )
+            db.commit()
         if not result.rowcount:
             security_event("protocol_execution", "denied")
             raise HTTPException(409, "Matching executable approval is unavailable.")
         security_event("protocol_approval_consumed", "success")
 
     def approvals(self, principal: Principal) -> list[dict]:
-        with closing(self.connect()) as db:
+        with closing(self.connect(tenant=principal.tenant)) as db:
             return [dict(row) for row in db.execute(
                 """SELECT id,payload_digest,expires FROM approvals WHERE tenant=? AND requester<>?
                    AND state='pending' AND expires>? ORDER BY expires LIMIT 100""",
@@ -231,12 +234,13 @@ class AccessStore:
         self.review(principal, approval_id, expected_digest, "approved")
 
     def review(self, principal: Principal, approval_id: str, expected_digest: str, state: str) -> None:
-        with closing(self.connect()) as db:
+        with closing(self.connect(tenant=principal.tenant)) as db:
             result = db.execute(
                 """UPDATE approvals SET state=? WHERE id=? AND tenant=? AND requester<>?
                    AND payload_digest=? AND state='pending' AND expires>?""",
                 (state, approval_id, principal.tenant, principal.subject, expected_digest, int(time.time())),
             )
+            db.commit()
         if not result.rowcount:
             security_event("protocol_approval", "denied")
             raise HTTPException(404, "Pending approval not found.")
@@ -244,7 +248,7 @@ class AccessStore:
 
     def register_session(self, principal: Principal, session_id: str, thread_id: str) -> None:
         now = datetime.now(UTC).isoformat()
-        with closing(self.connect()) as db:
+        with closing(self.connect(tenant=principal.tenant)) as db:
             ensure_tenant(db, principal.tenant)
             db.execute(
                 """INSERT INTO session_registry VALUES (?,?,?,?,?)
@@ -252,17 +256,19 @@ class AccessStore:
                    thread_id=excluded.thread_id,updated_at=excluded.updated_at""",
                 (principal.tenant, principal.subject, session_id, thread_id, now),
             )
+            db.commit()
 
     def active_sessions(self, tenant: str) -> list[str]:
-        with closing(self.connect()) as db:
+        with closing(self.connect(tenant=tenant)) as db:
             return [row["thread_id"] for row in db.execute(
                 "SELECT thread_id FROM session_registry WHERE tenant=? ORDER BY updated_at",
                 (tenant,),
             ).fetchall()]
 
     def remove_session(self, tenant: str, thread_id: str) -> None:
-        with closing(self.connect()) as db:
+        with closing(self.connect(tenant=tenant)) as db:
             db.execute("DELETE FROM session_registry WHERE tenant=? AND thread_id=?", (tenant, thread_id))
+            db.commit()
 
 
 def access_store() -> AccessStore:

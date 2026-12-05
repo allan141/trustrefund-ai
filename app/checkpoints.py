@@ -12,7 +12,7 @@ from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from psycopg import AsyncConnection
 from psycopg.rows import dict_row
 
-from app.database import configured_database_url
+from app.database import configured_database_url, tenant_context_signature
 
 _checkpoint_limiters: WeakKeyDictionary = WeakKeyDictionary()
 
@@ -74,6 +74,10 @@ async def tenant_postgres_checkpointer(tenant: str):
         connect_timeout=5, application_name="trustrefund-checkpoint-request",
     ) as connection:
         await connection.execute("SELECT set_config('app.tenant_id', %s, false)", (tenant,))
+        await connection.execute(
+            "SELECT set_config('app.context_signature', %s, false)",
+            (tenant_context_signature(tenant),),
+        )
         yield AsyncPostgresSaver(
             connection,
             serde=JsonPlusSerializer(pickle_fallback=False),
@@ -91,8 +95,8 @@ def apply_checkpoint_row_security(database_url: str) -> None:
             connection.execute(f"DROP POLICY IF EXISTS {table}_tenant_scope ON {table}")
             connection.execute(
                 f"CREATE POLICY {table}_tenant_scope ON {table} USING "
-                f"(({expression}) = NULLIF(current_setting('app.tenant_id', true), '')) "
-                f"WITH CHECK (({expression}) = NULLIF(current_setting('app.tenant_id', true), ''))"
+                f"(({expression}) = public.trustrefund_current_tenant()) "
+                f"WITH CHECK (({expression}) = public.trustrefund_current_tenant())"
             )
             connection.execute(
                 f"CREATE INDEX IF NOT EXISTS ix_{table}_app_tenant ON {table} (({expression}))"

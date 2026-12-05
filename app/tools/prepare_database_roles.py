@@ -21,6 +21,7 @@ def main() -> None:
 
     with psycopg.connect(admin_url, autocommit=True) as connection:
         database = connection.execute("SELECT current_database()").fetchone()[0]
+        connection.execute("CREATE EXTENSION IF NOT EXISTS pgcrypto")
         roles = (
             ("trustrefund_app", app_password, "NOBYPASSRLS NOINHERIT"),
             ("trustrefund_migrator", migrator_password, "BYPASSRLS NOINHERIT"),

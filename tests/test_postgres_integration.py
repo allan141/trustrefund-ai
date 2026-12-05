@@ -27,9 +27,10 @@ def anyio_backend():
 
 
 def _remove_test_tenant(tenant: str) -> None:
+    from app.database import tenant_scope
     from app.security import AccessStore
 
-    with closing(AccessStore(None).connect()) as db:
+    with tenant_scope(tenant), closing(AccessStore(None).connect()) as db:
         for table in (
             "workspace_claims", "session_registry", "approvals", "counters", "audit",
             "commerce_quotes", "credentials",
@@ -55,29 +56,49 @@ def postgres_test_database(monkeypatch):
 
 
 def test_two_store_instances_share_session_registry_and_atomic_quotas(postgres_test_database):
+    from app.database import tenant_scope
     from app.security import AccessStore, Principal
 
     tenant = f"pgtest-{uuid4().hex[:12]}"
+    other_tenant = f"pgtest-{uuid4().hex[:12]}"
     first, second = AccessStore(None), AccessStore(None)
     try:
-        first.issue(tenant, "operator", "operator", {"chat:run"}, 600)
-        principal = Principal(tenant, "operator", frozenset({"chat:run"}))
-        first.register_session(principal, "session-a", f"{tenant}:operator:session-a")
-        assert second.active_sessions(tenant) == [f"{tenant}:operator:session-a"]
-        second.consume(principal, "integration", 60, 20)
-        assert first.consume(principal, "integration", 60, 20) is None
-        with closing(first.connect()) as db:
-            count = db.execute(
-                "SELECT count FROM counters WHERE tenant=? AND subject=? AND bucket=?",
-                (tenant, "operator", "integration"),
-            ).fetchone()["count"]
+        with tenant_scope(tenant):
+            first.issue(tenant, "operator", "operator", {"chat:run"}, 600)
+            principal = Principal(tenant, "operator", frozenset({"chat:run"}))
+            first.register_session(principal, "session-a", f"{tenant}:operator:session-a")
+            assert second.active_sessions(tenant) == [f"{tenant}:operator:session-a"]
+            second.consume(principal, "integration", 60, 20)
+            assert first.consume(principal, "integration", 60, 20) is None
+            with closing(first.connect()) as db:
+                count = db.execute(
+                    "SELECT count FROM counters WHERE tenant=? AND subject=? AND bucket=?",
+                    (tenant, "operator", "integration"),
+                ).fetchone()["count"]
         assert count == 2
+        with tenant_scope(other_tenant):
+            other_principal = Principal(other_tenant, "operator", frozenset({"chat:run"}))
+            first.issue(other_tenant, "operator", "operator", {"chat:run"}, 600)
+            first.register_session(other_principal, "session-b", f"{other_tenant}:operator:session-b")
+            second.consume(other_principal, "integration", 60, 20)
+            with closing(first.connect()) as db:
+                other_count = db.execute(
+                    "SELECT count FROM counters WHERE tenant=? AND subject=? AND bucket=?",
+                    (other_tenant, "operator", "integration"),
+                ).fetchone()["count"]
+        assert other_count == 1
+        with tenant_scope(tenant):
+            assert second.active_sessions(tenant) == [f"{tenant}:operator:session-a"]
+        with tenant_scope(other_tenant):
+            assert first.active_sessions(other_tenant) == [f"{other_tenant}:operator:session-b"]
     finally:
         _remove_test_tenant(tenant)
+        _remove_test_tenant(other_tenant)
 
 
 def test_postgres_approval_audit_and_simulation_operations_are_scoped_and_idempotent(postgres_test_database):
     from app.audit import AuditRequest, AuditStore, verify_opening
+    from app.database import tenant_scope
     from app.payments import QuoteStore
     from app.schemas import Decision
     from app.security import ROLES, AccessStore, Principal
@@ -90,34 +111,36 @@ def test_postgres_approval_audit_and_simulation_operations_are_scoped_and_idempo
     reviewer = Principal(tenant, "analyst", ROLES["analyst"])
     digest = "d" * 64
     try:
-        approval_id = access.request_approval(requester, digest)
-        with ThreadPoolExecutor(max_workers=2) as workers:
-            outcomes = list(workers.map(
-                lambda _: _review(access, reviewer, approval_id, digest),
-                range(2),
-            ))
-        assert outcomes.count("approved") == 1
-        assert outcomes.count("conflict") == 1
+        with tenant_scope(tenant):
+            approval_id = access.request_approval(requester, digest)
+            with ThreadPoolExecutor(max_workers=2) as workers:
+                outcomes = list(workers.map(
+                    lambda _: _review(access, reviewer, approval_id, digest),
+                    range(2),
+                ))
+            assert outcomes.count("approved") == 1
+            assert outcomes.count("conflict") == 1
 
-        identity = TrustedIdentity(
-            1532, "3UicG1GAQtP4QVsY5ine35QtkjtUftom3JcsxoCTDB2T7kqawd",
-            "https://trustrefund-identity.allancavalcante141.workers.dev/agent-card.json", "a" * 64,
-        )
-        audit = AuditStore(None, tenant)
-        request = AuditRequest(operation_id=uuid4(), decision=Decision.APROVADO, evidence_refs=["ART-43"])
-        record = audit.create(request, identity, "integration-v1")
-        verify_opening(record)
-        assert audit.create(request, identity, "integration-v1").commitment == record.commitment
-        assert AuditStore(None, other_tenant).summaries() == []
+            identity = TrustedIdentity(
+                1532, "3UicG1GAQtP4QVsY5ine35QtkjtUftom3JcsxoCTDB2T7kqawd",
+                "https://trustrefund-identity.allancavalcante141.workers.dev/agent-card.json", "a" * 64,
+            )
+            audit = AuditStore(None, tenant)
+            request = AuditRequest(operation_id=uuid4(), decision=Decision.APROVADO, evidence_refs=["ART-43"])
+            record = audit.create(request, identity, "integration-v1")
+            verify_opening(record)
+            assert audit.create(request, identity, "integration-v1").commitment == record.commitment
+            with tenant_scope(other_tenant):
+                assert AuditStore(None, other_tenant).summaries() == []
 
-        quotes = QuoteStore(None)
-        quote_principal = Principal(tenant, "consumer", ROLES["consumer"])
-        approver = Principal(tenant, "commerce-reviewer", ROLES["commerce_approver"])
-        quote = quotes.quote(quote_principal, uuid4(), "complete")
-        quotes.approve(approver, quote["id"])
-        assert quotes.settle(quote["id"], other_tenant) == "expired"
-        assert quotes.settle(quote["id"], tenant) == "settled"
-        assert quotes.settle(quote["id"], tenant) == "settled"
+            quotes = QuoteStore(None)
+            quote_principal = Principal(tenant, "consumer", ROLES["consumer"])
+            approver = Principal(tenant, "commerce-reviewer", ROLES["commerce_approver"])
+            quote = quotes.quote(quote_principal, uuid4(), "complete")
+            quotes.approve(approver, quote["id"])
+            assert quotes.settle(quote["id"], other_tenant) == "expired"
+            assert quotes.settle(quote["id"], tenant) == "settled"
+            assert quotes.settle(quote["id"], tenant) == "settled"
     finally:
         _remove_test_tenant(tenant)
         _remove_test_tenant(other_tenant)
@@ -126,8 +149,11 @@ def test_postgres_approval_audit_and_simulation_operations_are_scoped_and_idempo
 def _review(access, reviewer, approval_id, digest):
     from fastapi import HTTPException
 
+    from app.database import tenant_scope
+
     try:
-        access.approve(reviewer, approval_id, digest)
+        with tenant_scope(reviewer.tenant):
+            access.approve(reviewer, approval_id, digest)
         return "approved"
     except HTTPException:
         return "conflict"
@@ -135,10 +161,12 @@ def _review(access, reviewer, approval_id, digest):
 
 @pytest.mark.anyio
 async def test_async_postgres_checkpointer_recovers_checkpoint(postgres_test_database):
+    import json
+
     from langgraph.graph import END, START, StateGraph
     from typing_extensions import TypedDict
 
-    from app.checkpoints import postgres_checkpointer
+    from app.checkpoints import tenant_postgres_checkpointer
 
     class State(TypedDict):
         count: int
@@ -150,9 +178,10 @@ async def test_async_postgres_checkpointer_recovers_checkpoint(postgres_test_dat
     builder.add_node("increment", increment)
     builder.add_edge(START, "increment")
     builder.add_edge("increment", END)
-    thread_id = f"integration-{uuid4()}"
+    tenant = f"pgtest-{uuid4().hex[:12]}"
+    thread_id = json.dumps([tenant, "integration", str(uuid4())], separators=(",", ":"))
     config = {"configurable": {"thread_id": thread_id}}
-    async with postgres_checkpointer() as saver:
+    async with tenant_postgres_checkpointer(tenant) as saver:
         graph = builder.compile(checkpointer=saver)
         await graph.ainvoke({"count": 1}, config)
         snapshot = await graph.aget_state(config)

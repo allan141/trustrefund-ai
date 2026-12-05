@@ -122,6 +122,7 @@ class AuditStore:
         if self.shared:
             with closing(self.connect()) as db:
                 ensure_tenant(db, tenant)
+                db.commit()
         else:
             with closing(self.connect()) as db:
                 db.execute("PRAGMA journal_mode=WAL")
@@ -134,7 +135,7 @@ class AuditStore:
                 )
 
     def connect(self):
-        return database_connect(self.path, timeout=10)
+        return database_connect(self.path, timeout=10, tenant=self.tenant)
 
     def create(self, request: AuditRequest, identity: TrustedIdentity, rules_version: str) -> AuditRecord:
         facts = {
@@ -171,6 +172,7 @@ class AuditStore:
                      opening, commitment(event, opening)),
                 )
                 row = db.execute("SELECT * FROM audit WHERE operation=?", (str(request.operation_id),)).fetchone()
+            db.commit()
         if row["fingerprint"] != serialized:
             raise HTTPException(409, "Operation ID already belongs to different audit facts.")
         return self.record(row)
@@ -205,6 +207,7 @@ class AuditStore:
                         """UPDATE audit SET transaction_hash=?, state='submitted'
                            WHERE id=? AND state='awaiting_signature'""", (tx_hash, str(event_id)),
                     )
+                db.commit()
         except Exception as error:
             if not integrity_error(error):
                 raise
@@ -222,6 +225,7 @@ class AuditStore:
             else:
                 db.execute("UPDATE audit SET state=? WHERE id=? AND transaction_hash=? AND state='submitted'",
                            (state, str(event_id), tx_hash))
+            db.commit()
         return self.get(event_id)
 
     def pending(self, limit: int, after: UUID | None) -> list[UUID]:

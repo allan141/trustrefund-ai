@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 from uuid import UUID
@@ -31,6 +32,14 @@ def validate_runtime_configuration() -> None:
                 UUID(item)
         except ValueError as error:
             raise RuntimeError("Entra client and tenant IDs must be UUIDs.") from error
+    from app.database import configured_database_url
+
+    if configured_database_url():
+        from app.secrets import configured_secret
+
+        context_secret = configured_secret("TRUSTREFUND_RLS_CONTEXT_SECRET")
+        if not re.fullmatch(r"[A-Za-z0-9_-]{43,128}", context_secret):
+            raise RuntimeError("A URL-safe PostgreSQL tenant context key of at least 43 characters is required.")
     if environment in {"production", "prod", "staging"}:
         url = os.getenv("TRUSTREFUND_DATABASE_URL", "").strip()
         if not url and os.getenv("TRUSTREFUND_SECRET_PROVIDER", "").strip().lower() == "azure-key-vault":

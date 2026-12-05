@@ -4,8 +4,8 @@ import argparse
 import os
 from pathlib import Path
 
-from app.security import AccessStore, ROLES
 from app.database import postgres_configured
+from app.security import ROLES, AccessStore
 
 
 def main():
@@ -41,7 +41,7 @@ def main():
             output.write(token + "\n")
     except (OSError, ValueError):
         if credential_id:
-            db.revoke(credential_id)
+            db.revoke(credential_id, args.tenant)
         args.output.unlink(missing_ok=True)
         raise
     print(f"Credential ID: {credential_id}")

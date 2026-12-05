@@ -249,10 +249,6 @@ def _policy_identifiers(
         texto_original
     )
 
-    arquivo = _normalize_text(
-        arquivo_original
-    )
-
     identificadores: list[str] = []
 
     # Artigos explicitamente presentes.

@@ -1180,11 +1180,6 @@ def _answer_outcome_followup(
     if not mensagem:
         return None
 
-    dados_documento = (
-        state.get("dados_documento")
-        or {}
-    )
-
     # --------------------------------------------------
     # PEDIDO JÁ ESCALADO PARA ANÁLISE HUMANA
     # --------------------------------------------------

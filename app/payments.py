@@ -94,11 +94,11 @@ class QuoteStore:
                 )
                 db.execute("CREATE INDEX IF NOT EXISTS ix_commerce_quotes_tenant_state_expiry ON commerce_quotes(tenant,state,expires)")
 
-    def connect(self):
-        return database_connect(self.path, timeout=5)
+    def connect(self, tenant: str | None = None):
+        return database_connect(self.path, timeout=5, tenant=tenant)
 
     def quote(self, principal: Principal, request_id: UUID, fixture: str):
-        with closing(self.connect()) as db:
+        with closing(self.connect(tenant=principal.tenant)) as db:
             ensure_tenant(db, principal.tenant)
             db.execute(
                 """INSERT INTO commerce_quotes VALUES (?,?,?,?,?,?,'pending')
@@ -110,12 +110,13 @@ class QuoteStore:
                 "SELECT * FROM commerce_quotes WHERE tenant=? AND subject=? AND request_id=?",
                 (principal.tenant, principal.subject, str(request_id)),
             ).fetchone()
+            db.commit()
         if row["fixture"] != fixture:
             raise HTTPException(409, "Idempotency key is already bound to a different fixture.")
         return row
 
     def approve(self, principal: Principal, quote_id: UUID) -> None:
-        with closing(self.connect()) as db:
+        with closing(self.connect(tenant=principal.tenant)) as db:
             now = int(time.time())
             cursor = db.execute(
                 """UPDATE commerce_quotes SET state='approved'
@@ -124,6 +125,7 @@ class QuoteStore:
                 (str(quote_id), principal.tenant, principal.subject, now),
             )
             if cursor.fetchone():
+                db.commit()
                 return
             row = db.execute(
                 "SELECT state FROM commerce_quotes WHERE id=? AND tenant=? AND subject<>?",
@@ -136,7 +138,7 @@ class QuoteStore:
             raise HTTPException(409, "Simulation quote expired or changed.")
 
     def settle(self, quote_id: str, tenant: str) -> Literal["settled", "pending", "expired"]:
-        with closing(self.connect()) as db:
+        with closing(self.connect(tenant=tenant)) as db:
             db.execute("BEGIN IMMEDIATE")
             now = int(time.time())
             updated = db.execute(

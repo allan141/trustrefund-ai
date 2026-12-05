@@ -15,8 +15,8 @@ from app.security import Principal, access_store, require
 router = APIRouter(prefix="/workspace/v1", tags=["workspace"])
 
 
-def claim_connection():
-    db = access_store().connect()
+def claim_connection(principal: Principal):
+    db = access_store().connect(tenant=principal.tenant)
     if not postgres_configured():
         db.execute(
             """CREATE TABLE IF NOT EXISTS workspace_claims (
@@ -35,7 +35,7 @@ def record_claim(principal: Principal, session: str, result: ChatResponse) -> No
         mode="json", include={"decisao", "categoria_documento", "regras_aplicadas"},
     )
     snapshot["regras_aplicadas"] = [ref for ref in result.regras_aplicadas if is_evidence_reference(ref)]
-    with closing(claim_connection()) as db:
+    with closing(claim_connection(principal)) as db:
         ensure_tenant(db, principal.tenant)
         db.execute(
             """INSERT INTO workspace_claims VALUES (?,?,?,?,?)
@@ -44,6 +44,7 @@ def record_claim(principal: Principal, session: str, result: ChatResponse) -> No
             (principal.tenant, principal.subject, session, datetime.now(UTC).isoformat(),
              json.dumps(snapshot)),
         )
+        db.commit()
 
 
 @router.get("/me")
@@ -55,7 +56,7 @@ def me(response: Response, principal: Annotated[Principal, Depends(require(None)
 @router.get("/claims")
 def claims(response: Response, principal: Annotated[Principal, Depends(require("claims:read"))]):
     response.headers["Cache-Control"] = "no-store"
-    with closing(claim_connection()) as db:
+    with closing(claim_connection(principal)) as db:
         rows = db.execute(
             """SELECT session,updated_at,snapshot FROM workspace_claims WHERE tenant=? AND subject=?
                ORDER BY updated_at DESC LIMIT 100""", (principal.tenant, principal.subject),
