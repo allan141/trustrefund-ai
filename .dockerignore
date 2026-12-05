@@ -10,8 +10,14 @@
 !audit-chain/package-lock.json
 !audit-chain/receipt.mjs
 !audit-chain/testnet.js
+!mcp/
+!mcp/requirements.txt
+!mcp/insurer_simulator/
+!mcp/insurer_simulator/**
+!scenarios/
+!scenarios/**
 **/__pycache__/
 **/*.pyc
 **/.env*
-**/.authorization.json
 **/*.log
+**/.authorization.json

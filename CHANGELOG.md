@@ -10,6 +10,14 @@
 
 ## Unreleased
 
+### Phase 04 — Azure Bicep infrastructure
+
+- Added modular Azure Bicep templates for East US 2 networking, private PostgreSQL Flexible Server, ACR, Key Vault, separated managed identities, Container Apps, manual database migration, Application Insights, metric alerts, and subscription/resource-group budgets.
+- Defaulted workload creation and public ingress to disabled; required secure database bootstrap, contact email, OCI image digests, and operator confirmation gates before later deployment.
+- Documented the data flow, identity boundaries, migration release sequence, cost evidence, unresolved offer/pricing checks, and RAG artifact deployment blockers.
+- No Azure resource was provisioned, no provider was registered, no Entra application was created, and no deployment or CI/CD was run.
+- Packaged only tracked synthetic MCP scenarios in the MCP image build context so the private cloud simulator path can load its expected fixtures.
+
 ### Phase 04
 
 - Separate closed-claim follow-up interpretation from factual response rendering.

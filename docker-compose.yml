@@ -53,12 +53,12 @@ services:
       - edge
 
   mcp:
-    build: ./mcp
+    build:
+      context: .
+      dockerfile: mcp/Dockerfile
     environment:
       MCP_OPERADORA_TOKEN: ${MCP_OPERADORA_TOKEN:-}
-      MCP_OPERADORA_DADOS: /data
-    volumes:
-      - ./scenarios:/data:ro
+      MCP_OPERADORA_DADOS: /srv/scenarios
     networks:
       - agent
 
