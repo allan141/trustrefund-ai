@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
@@ -22,7 +23,13 @@ def main() -> None:
     migration_url = os.getenv("TRUSTREFUND_MIGRATION_DATABASE_URL") or configured_database_url()
     if not migration_url:
         raise SystemExit("TRUSTREFUND_MIGRATION_DATABASE_URL is required.")
-    command.upgrade(Config("alembic.ini"), "head")
+    project_root = Path(__file__).resolve().parents[2]
+    config_path = project_root / "alembic.ini"
+    if not config_path.is_file():
+        raise SystemExit("Alembic configuration file is missing from the application image.")
+    alembic_config = Config(str(config_path))
+    alembic_config.set_main_option("script_location", str(project_root / "migrations"))
+    command.upgrade(alembic_config, "head")
     if os.name == "nt":
         selector_policy = getattr(asyncio, "WindowsSelectorEventLoopPolicy", None)
         if selector_policy is None:
