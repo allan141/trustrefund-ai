@@ -1,0 +1,203 @@
+name: TrustRefund CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Python tests and security checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --upgrade pip && pip install -r requirements-dev.txt pip-audit bandit
+      - run: python -m pytest -q
+      - name: Run Ruff correctness rules
+        run: ruff check app mcp tests --select E4,E7,E9,F
+      - name: Run Bandit
+        run: bandit -q -r app mcp
+      - name: Audit Python dependency declarations
+        run: |
+          pip-audit -r requirements.txt
+          pip-audit -r mcp/requirements.txt
+
+  frontend:
+    name: Frontend checks and browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - run: python -m venv .venv && .venv/bin/python -m pip install --upgrade pip && .venv/bin/python -m pip install -r requirements-dev.txt
+      - run: npm ci
+        working-directory: frontend
+      - name: Audit frontend dependencies
+        run: npm audit --audit-level=high
+        working-directory: frontend
+      - run: npm run lint
+        working-directory: frontend
+      - run: npm run typecheck
+        working-directory: frontend
+      - run: npm run build
+        working-directory: frontend
+      - run: npx playwright install --with-deps chrome
+        working-directory: frontend
+      - name: Run browser suite with deterministic synthetic API fixture
+        run: npm test
+        working-directory: frontend
+
+  compose:
+    name: PostgreSQL 16, Compose, two instances, backup and MCP smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - name: Install Python test dependencies
+        run: python -m venv .venv && .venv/bin/python -m pip install --upgrade pip && .venv/bin/python -m pip install -r requirements-dev.txt
+      - name: Create isolated synthetic Compose environment
+        run: |
+          python - <<'PY'
+          import os, secrets
+          values = {
+              "TRUSTREFUND_POSTGRES_ADMIN_PASSWORD": secrets.token_urlsafe(40),
+              "TRUSTREFUND_APP_PASSWORD": secrets.token_urlsafe(40),
+              "TRUSTREFUND_MIGRATOR_PASSWORD": secrets.token_urlsafe(40),
+              "TRUSTREFUND_RLS_CONTEXT_SECRET": secrets.token_urlsafe(48),
+              "MCP_OPERADORA_TOKEN": secrets.token_urlsafe(40),
+              "TRUSTREFUND_ENVIRONMENT": "test",
+              "TRUSTREFUND_AUTH_MODE": "local",
+              "VITE_TRUSTREFUND_AUTH_MODE": "local",
+              "TRUSTREFUND_REFERENCE_DATE": "2026-05-20",
+              "GEMINI_API_KEY": "",
+          }
+          values["TRUSTREFUND_DATABASE_URL"] = (
+              f"postgresql+psycopg://trustrefund_app:{values['TRUSTREFUND_APP_PASSWORD']}@127.0.0.1:5433/trustrefund"
+          )
+          values["TRUSTREFUND_MIGRATION_DATABASE_URL"] = (
+              f"postgresql+psycopg://trustrefund_migrator:{values['TRUSTREFUND_MIGRATOR_PASSWORD']}@127.0.0.1:5433/trustrefund"
+          )
+          with open(os.environ["RUNNER_TEMP"] + "/trustrefund-compose.env", "w", encoding="utf-8") as env_file:
+              for name, value in values.items():
+                  env_file.write(f"{name}={value}\n")
+          PY
+      - name: Validate Compose configuration
+        run: docker compose --env-file "$RUNNER_TEMP/trustrefund-compose.env" config --quiet
+      - name: Start PostgreSQL and MCP, then migrate the disposable database
+        run: |
+          docker compose --env-file "$RUNNER_TEMP/trustrefund-compose.env" up --build --detach database mcp
+          docker compose --env-file "$RUNNER_TEMP/trustrefund-compose.env" run --rm migrate
+      - name: Run PostgreSQL RLS, checkpoints, concurrency, and SQLite import tests
+        run: |
+          set -a
+          source "$RUNNER_TEMP/trustrefund-compose.env"
+          set +a
+          export TRUSTREFUND_TEST_DATABASE_URL="$TRUSTREFUND_DATABASE_URL"
+          .venv/bin/python -m pytest -q tests/test_postgres_integration.py
+      - name: Exercise synthetic database backup and restore
+        run: |
+          docker compose --env-file "$RUNNER_TEMP/trustrefund-compose.env" exec -T --user postgres database pg_dump --format=custom --no-owner --dbname=trustrefund > "$RUNNER_TEMP/trustrefund-ci.dump"
+          docker compose --env-file "$RUNNER_TEMP/trustrefund-compose.env" exec -T --user postgres database createdb trustrefund_restore
+          docker compose --env-file "$RUNNER_TEMP/trustrefund-compose.env" exec -T --user postgres database pg_restore --exit-on-error --no-owner --dbname=trustrefund_restore < "$RUNNER_TEMP/trustrefund-ci.dump"
+          docker compose --env-file "$RUNNER_TEMP/trustrefund-compose.env" exec -T --user postgres database psql --dbname=trustrefund_restore --tuples-only --command='SELECT version_num FROM alembic_version' | grep -q '20261204_0003'
+      - name: Start dashboard and two independent API instances
+        run: docker compose --env-file "$RUNNER_TEMP/trustrefund-compose.env" --profile distributed-test up --build --detach --no-deps agent agent-second dashboard
+      - name: Verify dashboard, both API readiness probes, and protected MCP protocol
+        run: |
+          curl --fail --retry 10 --retry-delay 3 http://127.0.0.1:8080/
+          curl --fail --retry 20 --retry-delay 3 http://127.0.0.1:8000/health/ready
+          curl --fail --retry 20 --retry-delay 3 http://127.0.0.1:8001/health/ready
+          docker compose --env-file "$RUNNER_TEMP/trustrefund-compose.env" exec -T agent python - <<'PY'
+          import asyncio, os
+          import httpx
+          from mcp import ClientSession
+          from mcp.client.streamable_http import streamable_http_client
+
+          async def main():
+              async with httpx.AsyncClient(headers={"Authorization": f"Bearer {os.environ['MCP_OPERADORA_TOKEN']}"}) as client:
+                  for attempt in range(15):
+                      try:
+                          async with streamable_http_client(os.environ["MCP_OPERADORA_URL"], http_client=client) as (reader, writer, _):
+                              async with ClientSession(reader, writer) as session:
+                                  await session.initialize()
+                                  result = await session.call_tool("consultar_beneficiario", {"carteirinha": "9000000000000011"})
+                                  assert not result.isError
+                                  assert "Aurora" in str(result.structuredContent or result.content)
+                                  return
+                      except Exception:
+                          if attempt == 14:
+                              raise
+                          await asyncio.sleep(2)
+
+          asyncio.run(main())
+          PY
+      - name: Scan built application images for critical and high vulnerabilities
+        run: |
+          docker pull aquasecurity/trivy:0.69.3
+          for service in agent mcp dashboard; do
+            image="$(docker compose --env-file "$RUNNER_TEMP/trustrefund-compose.env" images -q "$service" | head -n 1)"
+            test -n "$image"
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasecurity/trivy:0.69.3 image --no-progress --exit-code 1 --severity HIGH,CRITICAL "$image"
+          done
+      - name: Stop containers without removing persistent volumes
+        if: always()
+        run: docker compose --env-file "$RUNNER_TEMP/trustrefund-compose.env" --profile distributed-test down --remove-orphans || true
+
+  bicep:
+    name: Bicep build and lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - name: Prepare synthetic Bicep compile inputs
+        run: |
+          python - <<'PY'
+          import os, secrets
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_file:
+              env_file.write("TRUSTREFUND_AZURE_ALERT_EMAIL=ci@example.invalid\n")
+              password = secrets.token_urlsafe(40)
+              print(f"::add-mask::{password}")
+              env_file.write(f"TRUSTREFUND_POSTGRES_ADMIN_PASSWORD={password}\n")
+          PY
+      - name: Build and lint all Bicep modules
+        run: |
+          az bicep install --version v0.49.2
+          bicep --version
+          find infra/bicep -name '*.bicep' -print0 | while IFS= read -r -d '' file; do
+            bicep build "$file" --stdout >/dev/null
+            bicep lint "$file"
+          done
+          bicep build-params infra/bicep/parameters/dev.bicepparam --stdout >/dev/null
+          bicep build-params infra/bicep/parameters/prod.bicepparam --stdout >/dev/null

@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import os
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -187,3 +189,36 @@ async def test_async_postgres_checkpointer_recovers_checkpoint(postgres_test_dat
         snapshot = await graph.aget_state(config)
         assert snapshot.values["count"] == 2
         await saver.adelete_thread(thread_id)
+
+
+def test_synthetic_sqlite_import_preserves_source_and_tenant_scopes(
+    postgres_test_database, monkeypatch, tmp_path,
+):
+    from app.database import tenant_scope
+    from app.security import AccessStore
+    from app.tools.migrate_sqlite import apply_records, collect_sources
+
+    tenant = f"pgtest-{uuid4().hex[:12]}"
+    source = tmp_path / "synthetic-access.sqlite3"
+    monkeypatch.delenv("TRUSTREFUND_DATABASE_URL", raising=False)
+    legacy = AccessStore(source)
+    _, token = legacy.issue(tenant, "synthetic-operator", "operator", {"chat:run"}, 600)
+    original_digest = hashlib.sha256(source.read_bytes()).hexdigest()
+
+    monkeypatch.setenv("TRUSTREFUND_DATABASE_URL", TEST_DATABASE_URL)
+    snapshots, records = collect_sources(SimpleNamespace(
+        security_db=str(source), payments_db=None, audit_directory=None,
+    ))
+    assert snapshots
+    assert records["credentials"]
+    apply_records(records)
+    assert hashlib.sha256(source.read_bytes()).hexdigest() == original_digest
+
+    try:
+        with tenant_scope(tenant):
+            imported = AccessStore(None).authenticate(token)
+        assert imported is not None
+        assert imported.tenant == tenant
+        assert imported.subject == "synthetic-operator"
+    finally:
+        _remove_test_tenant(tenant)

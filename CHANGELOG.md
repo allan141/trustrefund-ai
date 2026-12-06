@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — final delivery preparation
+
+- Added GitHub Actions workflows for Python and PostgreSQL tests, synthetic backup/restore, frontend browser checks, dependency/security audits, Compose smoke validation, image scanning, and Bicep validation.
+- Added a manually dispatched, read-only Azure OIDC preflight. It performs a subscription check and Bicep `what-if`; it has no resource deployment step.
+- Added a PostgreSQL opt-in test for importing a synthetic SQLite credential snapshot while preserving its source database.
+- Expanded the README and added an evaluator walkthrough and Azure operations runbook with explicit demo, licensing, cost, and deployment limits.
+- No Azure resources, external identities, hosted demo, GitHub Actions run, or release were created in this change.
+
 ## Phase 03.1 — Integrated security validation
 
 - Added HMAC-authenticated PostgreSQL tenant context, protected key storage, fail-closed RLS helper functions, and a controlled key-rotation command.

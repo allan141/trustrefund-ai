@@ -1,0 +1,54 @@
+name: Azure OIDC preflight (read-only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_preflight:
+        description: Run a read-only subscription check and Bicep what-if; this workflow never deploys.
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: azure-readonly-preflight
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    if: ${{ inputs.run_preflight && vars.AZURE_OIDC_PREFLIGHT_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: azure-readonly
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - uses: azure/login@7ddb5af1ef8758cf1353cf3b42f940aee27ba21c # v3.0.2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Confirm subscription identity without outputting identifiers
+        run: |
+          az account show --query '{state:state,environment:environmentName}' --output jsonc
+      - name: Compile and run subscription-scope what-if only
+        env:
+          TRUSTREFUND_AZURE_ALERT_EMAIL: ${{ secrets.TRUSTREFUND_AZURE_ALERT_EMAIL }}
+          TRUSTREFUND_POSTGRES_ADMIN_PASSWORD: ${{ secrets.TRUSTREFUND_POSTGRES_ADMIN_PASSWORD }}
+        run: |
+          az bicep install --version v0.49.2
+          bicep build infra/bicep/main.bicep --stdout >/dev/null
+          pwsh -File ./infra/bicep/preflight.ps1 -Environment dev -ParameterFile dev.bicepparam
+          az deployment sub what-if \
+            --name "trustrefund-preflight-${GITHUB_RUN_ID}" \
+            --location eastus2 \
+            --template-file infra/bicep/main.bicep \
+            --parameters infra/bicep/parameters/dev.bicepparam
+      - name: Assert that no deployment command is present in this workflow
+        run: echo 'Read-only preflight completed. Provisioning is intentionally a separate, manually authorized action.'

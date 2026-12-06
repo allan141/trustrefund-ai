@@ -49,7 +49,7 @@ def main():
                     "categoria_documento": "CONSULTA_MEDICA", "regras_aplicadas": ["ART-43"]}
 
         signals = ROOT / "frontend-local"
-        signals.mkdir(exist_ok=True)
+        signals.mkdir(parents=True, exist_ok=True, mode=0o700)
         output = signals / "e2e-credentials.json"
         output.write_text(json.dumps(credentials), encoding="utf-8")
         try:

@@ -18,3 +18,19 @@ The project deadline is December 9, 2026, as supplied by the project brief.
 ## Phase 11 preparation
 
 Use the [Phase 10 quality and telemetry baseline](docs/QUALITY_AND_OBSERVABILITY.md) for deployment acceptance. Complete the PostgreSQL integration, two-instance, restore and security acceptance gates in [PostgreSQL operations](docs/POSTGRESQL_OPERATIONS.md) before scaling the API or serving production data. Keep the dashboard and API in one Azure Container App for the initial deployment; Azure Static Web Apps is deferred. The Entra, Key Vault, and OpenTelemetry paths are implemented locally but await authorized Azure configuration and validation.
+
+## Final delivery work — GitHub automation and Azure deployment gate
+
+| Workstream | Deliverables | Acceptance / current status |
+| --- | --- | --- |
+| GitHub CI | Python tests, PostgreSQL 16 integration and restore, synthetic SQLite import, Playwright, frontend checks, dependency/security audits, Compose smoke, image scan, and Bicep validation | Workflows are authored locally. GitHub execution is pending publication and reconciliation with the existing public `main`; no workflow result is claimed. |
+| OIDC preflight | Manually dispatched, read-only Azure identity check and Bicep `what-if`; no static client secret | Workflow stays disabled until repository variables, federation, and a protected environment are deliberately configured. |
+| Azure demo | Approved Bicep topology, synthetic runtime, cost alerts, and manual deployment plan | Not deployed. Provisioning is blocked until the account offer, permissions, resource prices, RAG artifact strategy, and consolidated cost under the $45 approval gate are verified and explicitly approved. |
+| Portfolio release | English README, existing dashboard screenshot, evaluator walkthrough, and reproducible local setup | README and walkthrough updated. No hosted demo URL and no v1.0.0 release; provenance, lint, cloud, and integrated evidence remain open. |
+
+### Final delivery acceptance notes
+
+- The latest local Python run after the final changes reported 71 passed, 6 skipped, 20 warnings, and 27 subtests passed; PostgreSQL tests were opt-in and skipped because no disposable PostgreSQL instance was available.
+- Local Playwright evidence (4 passing tests) exercised real UI/API routes with a deterministic synthetic graph fixture, not live Gemini, production RAG, PostgreSQL, or MCP in one transaction.
+- Existing full-Ruff findings and code/corpus provenance blockers remain release gates.
+- Do not provision Azure, register an Entra application, sign a Concordium transaction, or publish a release through the CI workflows.
