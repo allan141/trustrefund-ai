@@ -107,6 +107,9 @@ jobs:
           values["TRUSTREFUND_MIGRATION_DATABASE_URL"] = (
               f"postgresql+psycopg://trustrefund_migrator:{values['TRUSTREFUND_MIGRATOR_PASSWORD']}@127.0.0.1:5433/trustrefund"
           )
+          for value in values.values():
+              if value:
+                  print(f"::add-mask::{value}")
           with open(os.environ["RUNNER_TEMP"] + "/trustrefund-compose.env", "w", encoding="utf-8") as env_file:
               for name, value in values.items():
                   env_file.write(f"{name}={value}\n")
@@ -156,6 +159,45 @@ jobs:
                           await asyncio.sleep(2)
 
           asyncio.run(main())
+          PY
+      - name: Diagnose Compose startup failure
+        if: failure()
+        env:
+          COMPOSE_ENV_FILE: ${{ runner.temp }}/trustrefund-compose.env
+        run: |
+          docker compose --env-file "$COMPOSE_ENV_FILE" --profile distributed-test ps --all
+          python - <<'PY'
+          import os, subprocess
+
+          compose_file = os.environ["COMPOSE_ENV_FILE"]
+          redactions = []
+          with open(compose_file, encoding="utf-8") as env_file:
+              for line in env_file:
+                  _, value = line.rstrip("\n").split("=", 1)
+                  if value:
+                      redactions.append(value)
+          for service in ("agent", "agent-second", "dashboard", "mcp", "database"):
+              result = subprocess.run(
+                  ["docker", "compose", "--env-file", compose_file, "--profile", "distributed-test", "ps", "-aq", service],
+                  check=False, capture_output=True, text=True,
+              )
+              container_id = result.stdout.strip().splitlines()
+              if not container_id:
+                  print(f"No container created for {service}.")
+                  continue
+              cid = container_id[0]
+              state = subprocess.run(
+                  ["docker", "inspect", "--format", "{{.Name}} status={{.State.Status}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}} health={{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}", cid],
+                  check=False, capture_output=True, text=True,
+              )
+              print(state.stdout.strip())
+              logs = subprocess.run(["docker", "logs", "--tail", "40", cid], check=False, capture_output=True, text=True)
+              combined = logs.stdout + logs.stderr
+              for secret in redactions:
+                  combined = combined.replace(secret, "[REDACTED]")
+              if combined.strip():
+                  print(f"--- {service} startup logs ---")
+                  print(combined)
           PY
       - name: Scan built application images for critical and high vulnerabilities
         run: |
