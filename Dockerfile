@@ -25,7 +25,11 @@ RUN apt-get update && apt-get upgrade -y \
     && groupadd --gid 10001 trustrefund \
     && useradd --uid 10001 --gid trustrefund --create-home --home-dir /home/trustrefund --shell /usr/sbin/nologin trustrefund \
     && python -m pip install --no-cache-dir --upgrade \
-        pip==26.3 setuptools==82.0.0 wheel==0.46.2 jaraco.context==6.1.0
+        pip==26.3 setuptools==82.0.0 wheel==0.46.2 jaraco.context==6.1.0 \
+    && if [ -d /usr/local/lib/python3.11/ensurepip/_bundled ]; then \
+        find /usr/local/lib/python3.11/ensurepip/_bundled -maxdepth 1 -type f \
+            -name 'setuptools-70.3.0*.whl' -delete; \
+    fi
 
 WORKDIR /srv
 ENV PATH="/opt/venv/bin:$PATH" \
