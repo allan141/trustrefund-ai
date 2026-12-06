@@ -133,7 +133,7 @@ jobs:
         run: docker compose --env-file "$RUNNER_TEMP/trustrefund-compose.env" --profile distributed-test up --build --detach --no-deps agent agent-second dashboard
       - name: Verify dashboard, both API readiness probes, and protected MCP protocol
         run: |
-          curl --fail --retry 10 --retry-delay 3 http://127.0.0.1:8080/
+          curl --fail --retry 20 --retry-delay 3 --retry-all-errors http://127.0.0.1:8080/
           curl --fail --retry 20 --retry-delay 3 --retry-all-errors http://127.0.0.1:8000/health/ready
           curl --fail --retry 20 --retry-delay 3 --retry-all-errors http://127.0.0.1:8001/health/ready
           docker compose --env-file "$RUNNER_TEMP/trustrefund-compose.env" exec -T agent python - <<'PY'

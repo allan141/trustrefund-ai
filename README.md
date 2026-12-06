@@ -27,7 +27,7 @@ The planned Azure deployment uses Container Apps Consumption, PostgreSQL Flexibl
 - x402 HTTP challenge/receipt flow explicitly limited to a local simulation; no payment settlement occurs.
 - Responsive dashboard with assistant, claims, approvals, audit, agent identity, simulated commerce, and access views.
 
-The demo records, MCP beneficiary, and scenarios are synthetic. The SaúdeMais source corpus and its derived index are excluded from publication because redistribution authorization is unresolved. The tracked `demo_corpus/` is an independently authored synthetic example; any model-backed operation sends only that selected, authorized synthetic text to the configured provider. No patient data is included.
+The demo records, MCP beneficiary, and scenarios are synthetic. The legacy SaúdeMais source corpus and its derived index are not included in this public repository because redistribution and external-processing rights remain unconfirmed. A fresh checkout needs a separately authored or otherwise authorized corpus and matching index before model-backed RAG can start. No patient data is included.
 
 ## Identity and verifiable audit
 
@@ -35,7 +35,7 @@ TrustRefund AI is registered on Concordium Testnet as CIS-8004 token `1532`. The
 
 ## Validation and release status
 
-The latest local Python run after the final changes reported 71 passed, 6 skipped, 20 warnings, and 27 subtests passed; the opt-in PostgreSQL tests were skipped because no disposable PostgreSQL instance was available. The dashboard Playwright run reported 4 passed tests using a deterministic synthetic graph fixture. These results are separate from the new CI workflows and are not evidence of a live Gemini/RAG run, Compose integration, Azure deployment, or hospital readiness. The CI workflows have been added but have not run on GitHub. Review current workflow status before relying on these local results.
+The latest local Python run reported 71 passed, 6 skipped, 20 warnings, and 27 subtests passed; opt-in PostgreSQL tests are run separately in CI. The dashboard Playwright suite reported 4 passed tests using a deterministic synthetic graph fixture. In the latest [GitHub Actions run](https://github.com/allan141/trustrefund-ai/actions/runs/47608834960), Python/security, frontend/Playwright, Bicep, PostgreSQL/RLS, and backup/restore jobs passed; the Compose HTTP/MCP smoke check failed while the dashboard endpoint reset its connection during startup. These results are not evidence of a live Gemini/RAG run, Azure deployment, or hospital readiness. A fresh public checkout also requires an independently authored or otherwise authorized corpus and a matching Gemini index before model-backed RAG can start.
 
 No public demo URL is available yet, and no `v1.0.0` release is claimed. Full Ruff cleanup, rights clearance for reused upstream code and the legacy corpus, Azure offer-specific cost verification, authorized Entra/OIDC setup, and live integrated deployment remain release gates. See [provenance](PROVENANCE.md), [security](SECURITY.md), the [demo runbook](docs/DEMO_RUNBOOK.md), and [Azure operations](docs/azure/operations.md).
 
@@ -48,7 +48,7 @@ python -m pip install -r requirements.txt
 python -m app.llm
 ```
 
-After configuring the corpus and index below, run `docker compose up --build`. The local API is on port 8000. The simulator listens on port 9000 inside the Compose network and requires a private service credential. Compose mounts the corpus and index read-only. Standalone containers need equivalent mounts at `/srv/kb` and `/srv/storage`. For the limited Phase 02 demonstration, use `demo_corpus` and `storage-demo` with the authorized hashes and set `TRUSTREFUND_REFERENCE_DATE=2026-05-20`. The demo supports the consultation scenario.
+Prepare a separately authored synthetic corpus or one whose redistribution and processing are authorized, then build its matching index as described below before running `docker compose up --build`. The public checkout intentionally does not contain the default local paths `demo_corpus/` or `storage-demo/`. Set `TRUSTREFUND_KNOWLEDGE_DIRECTORY` and `TRUSTREFUND_INDEX_DIRECTORY` in `.env` to the local directories you prepared. Compose mounts them read-only. Index creation sends document text to the configured Gemini endpoint; never build an index from material without processing authorization. Standalone containers need equivalent mounts at `/srv/kb` and `/srv/storage`.
 
 Provision scoped local credentials using the [security architecture](docs/SECURITY_ARCHITECTURE.md) before calling protected endpoints. See the [cryptographic audit trail](docs/CRYPTOGRAPHIC_AUDIT.md) for the audit API and synthetic Concordium Testnet demonstration, and [payments](docs/PAYMENTS.md) for the optional agent-to-agent simulation.
 
@@ -77,13 +77,15 @@ By default, the evaluator uses a simulated beneficiary and a model judge. Use `-
 
 ## Knowledge base and index
 
-SaúdeMais represents a fictional insurer. Its supplied corpus and derived index stay local while redistribution rights are unconfirmed. Compose defaults to the independent synthetic `demo_corpus` and its matching, ignored `storage-demo` index, mounted read-only. A fresh checkout must build that index before model-backed RAG is available. Direct Gemini defaults to `gemini-embedding-001` and requires a versioned rebuild from an authorized corpus. Rebuild when changing corpus, provider, model, dimensions, or chunking. See [provenance and rebuild requirements](PROVENANCE.md).
+SaúdeMais represents a fictional insurer. Its legacy corpus and derived index stay local while redistribution and processing rights are unconfirmed. They are excluded from the public tree. Compose's default local paths (`demo_corpus/` and `storage-demo/`) must be supplied locally; they are not checked-in fixtures. Prepare a corpus and a local `.authorization.json` covering all document hashes, provider, version, and approval reference. Build the index with the free-tier Gemini project only after confirming permission to process every source:
 
 ```shell
-python -m ingest.build --knowledge-base demo_corpus --authorization demo_corpus/.authorization.json --output storage-demo
+python -m ingest.build --knowledge-base ./authorized-corpus --authorization ./authorized-corpus/.authorization.json --output ./authorized-index
 ```
 
-Keep the authorization record in the corpus directory; it is ignored by Git. The synthetic example is authorized for the project's free-tier Gemini validation. Ingestion sends its text to Google for embeddings, and policy reasoning can send retrieved passages to the provider. The index retains extracted text. To use another corpus, first verify processing rights, then set `TRUSTREFUND_KNOWLEDGE_DIRECTORY` and `TRUSTREFUND_INDEX_DIRECTORY` to a matching pair. The legacy `kb/` corpus and `storage/` index are not selected by the example command or default Compose settings.
+Set `TRUSTREFUND_KNOWLEDGE_DIRECTORY=./authorized-corpus` and `TRUSTREFUND_INDEX_DIRECTORY=./authorized-index` in `.env`. Direct Gemini defaults to `gemini-embedding-001`; rebuild the versioned index when changing corpus, provider, model, dimensions, or chunking. See [provenance and rebuild requirements](PROVENANCE.md).
+
+Keep the authorization record local and excluded from Git. Ingestion sends document text to Google for embeddings, and policy reasoning may send retrieved passages to the provider; the generated index retains extracted text. The repository does not include an authorized sample corpus or index. The legacy `kb/`, `storage/`, and SaúdeMais materials remain local pending rights confirmation.
 
 See [architecture](docs/ARCHITECTURE.md), [validation baseline](docs/BASELINE.md), [security](SECURITY.md), and [hackathon preparation](docs/HACKATHON_REQUIREMENTS.md).
 
