@@ -115,7 +115,8 @@ jobs:
         run: docker compose --env-file "$RUNNER_TEMP/trustrefund-compose.env" config --quiet
       - name: Start PostgreSQL and MCP, then migrate the disposable database
         run: |
-          docker compose --env-file "$RUNNER_TEMP/trustrefund-compose.env" up --build --detach database mcp
+          docker compose --env-file "$RUNNER_TEMP/trustrefund-compose.env" build agent mcp
+          docker compose --env-file "$RUNNER_TEMP/trustrefund-compose.env" up --detach database mcp
           docker compose --env-file "$RUNNER_TEMP/trustrefund-compose.env" run --rm migrate
       - name: Run PostgreSQL RLS, checkpoints, concurrency, and SQLite import tests
         run: |
