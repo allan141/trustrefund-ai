@@ -38,3 +38,16 @@ RUN mkdir -p /srv/security-local /srv/audit-local /srv/payments-local \
 EXPOSE 8000
 USER 10001:10001
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+
+FROM python:3.11-slim AS integration_tests
+COPY --from=python_dependencies /opt/venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH" \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+WORKDIR /srv
+RUN python -m pip install --no-cache-dir pytest==9.2.0
+COPY app/ ./app/
+COPY migrations/ ./migrations/
+COPY tests/ ./tests/
+USER 10001:10001
+ENTRYPOINT ["python", "-m", "pytest"]

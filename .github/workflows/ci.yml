@@ -115,22 +115,11 @@ jobs:
         run: docker compose --env-file "$RUNNER_TEMP/trustrefund-compose.env" config --quiet
       - name: Start PostgreSQL and MCP, then migrate the disposable database
         run: |
-          docker compose --env-file "$RUNNER_TEMP/trustrefund-compose.env" build agent mcp
+          docker compose --env-file "$RUNNER_TEMP/trustrefund-compose.env" --profile ci build agent mcp integration-tests
           docker compose --env-file "$RUNNER_TEMP/trustrefund-compose.env" up --detach database mcp
           docker compose --env-file "$RUNNER_TEMP/trustrefund-compose.env" run --rm migrate
       - name: Run PostgreSQL RLS, checkpoints, concurrency, and SQLite import tests
-        run: |
-          set -a
-          source "$RUNNER_TEMP/trustrefund-compose.env"
-          set +a
-          test_database_url="postgresql+psycopg://trustrefund_app:${TRUSTREFUND_APP_PASSWORD}@database:5432/trustrefund"
-          docker compose --env-file "$RUNNER_TEMP/trustrefund-compose.env" run --rm --no-deps \
-            --user 0 --volume "$PWD:/workspace:ro" --workdir /workspace \
-            --entrypoint /bin/sh \
-            -e TRUSTREFUND_DATABASE_URL="$test_database_url" \
-            -e TRUSTREFUND_TEST_DATABASE_URL="$test_database_url" \
-            -e TRUSTREFUND_RLS_TEST_DATABASE_URL="$test_database_url" \
-            migrate -c "python -m pip install --disable-pip-version-check --no-cache-dir pytest==9.2.0 && python -m pytest -p no:cacheprovider -q tests/test_postgres_integration.py tests/test_phase03_postgres_rls.py"
+        run: docker compose --env-file "$RUNNER_TEMP/trustrefund-compose.env" --profile ci run --rm integration-tests
       - name: Exercise synthetic database backup and restore
         run: |
           docker compose --env-file "$RUNNER_TEMP/trustrefund-compose.env" exec -T --user postgres database pg_dump --format=custom --no-owner --dbname=trustrefund > "$RUNNER_TEMP/trustrefund-ci.dump"

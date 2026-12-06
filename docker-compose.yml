@@ -37,6 +37,27 @@ services:
     networks:
       - database
 
+  integration-tests:
+    build:
+      context: .
+      target: integration_tests
+    image: trustrefund-ai-integration-tests
+    profiles: [ci]
+    command: ["-p", "no:cacheprovider", "-q", "tests/test_postgres_integration.py", "tests/test_phase03_postgres_rls.py"]
+    environment:
+      TRUSTREFUND_DATABASE_URL: postgresql+psycopg://trustrefund_app:${TRUSTREFUND_APP_PASSWORD:?Set a unique application password in .env}@database:5432/trustrefund?sslmode=disable
+      TRUSTREFUND_TEST_DATABASE_URL: postgresql+psycopg://trustrefund_app:${TRUSTREFUND_APP_PASSWORD:?Set a unique application password in .env}@database:5432/trustrefund?sslmode=disable
+      TRUSTREFUND_RLS_TEST_DATABASE_URL: postgresql+psycopg://trustrefund_app:${TRUSTREFUND_APP_PASSWORD:?Set a unique application password in .env}@database:5432/trustrefund?sslmode=disable
+      TRUSTREFUND_RLS_CONTEXT_SECRET: ${TRUSTREFUND_RLS_CONTEXT_SECRET:?Set a random URL-safe 43+ character RLS context key in .env}
+      TRUSTREFUND_SCHEMA_REVISION: ${TRUSTREFUND_SCHEMA_REVISION:-20261204_0003}
+      TRUSTREFUND_DATABASE_POOL_SIZE: ${TRUSTREFUND_DATABASE_POOL_SIZE:-4}
+    depends_on:
+      database:
+        condition: service_healthy
+    restart: "no"
+    networks:
+      - database
+
   dashboard:
     build:
       context: ./frontend

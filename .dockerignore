@@ -1,10 +1,13 @@
 *
 !requirements.txt
+!requirements-dev.txt
 !alembic.ini
 !migrations/
 !migrations/**
 !app/
 !app/**
+!tests/
+!tests/**
 !audit-chain/
 !audit-chain/package.json
 !audit-chain/package-lock.json
