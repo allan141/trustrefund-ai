@@ -240,11 +240,11 @@ jobs:
           PY
       - name: Scan built application images for critical and high vulnerabilities
         run: |
-          docker pull aquasecurity/trivy:0.69.3
+          docker pull aquasec/trivy:0.69.3
           for service in agent mcp dashboard; do
             image="$(docker compose --env-file "$RUNNER_TEMP/trustrefund-compose.env" images -q "$service" | head -n 1)"
             test -n "$image"
-            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasecurity/trivy:0.69.3 image --no-progress --exit-code 1 --severity HIGH,CRITICAL "$image"
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.69.3 image --no-progress --exit-code 1 --severity HIGH,CRITICAL "$image"
           done
       - name: Stop containers without removing persistent volumes
         if: always()
