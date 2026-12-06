@@ -117,7 +117,7 @@ jobs:
         run: |
           docker compose --env-file "$RUNNER_TEMP/trustrefund-compose.env" --profile ci build agent mcp integration-tests
           docker compose --env-file "$RUNNER_TEMP/trustrefund-compose.env" up --detach database mcp
-          docker compose --env-file "$RUNNER_TEMP/trustrefund-compose.env" run --rm migrate
+          docker compose --env-file "$RUNNER_TEMP/trustrefund-compose.env" run --rm --entrypoint /bin/sh migrate -c "python -m app.tools.prepare_database_roles && python -m app.tools.init_database"
       - name: Run PostgreSQL RLS, checkpoints, concurrency, and SQLite import tests
         run: docker compose --env-file "$RUNNER_TEMP/trustrefund-compose.env" --profile ci run --rm integration-tests
       - name: Exercise synthetic database backup and restore
