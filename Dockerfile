@@ -37,6 +37,9 @@ ENV PATH="/opt/venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
     LANGGRAPH_STRICT_MSGPACK=true
 COPY --from=python_dependencies /opt/venv /opt/venv
+RUN find /opt/venv -type f \
+        \( -name 'setuptools-70.3.0*.whl' -o -path '*/setuptools-70.3.0.dist-info/*' \) -delete \
+    && find /opt/venv -depth -type d -name 'setuptools-70.3.0.dist-info' -exec rm -rf {} +
 COPY app/ ./app/
 COPY alembic.ini ./alembic.ini
 COPY migrations/ ./migrations/
