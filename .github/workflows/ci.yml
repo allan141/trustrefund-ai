@@ -99,7 +99,7 @@ jobs:
               "TRUSTREFUND_AUTH_MODE": "local",
               "VITE_TRUSTREFUND_AUTH_MODE": "local",
               "TRUSTREFUND_REFERENCE_DATE": "2026-05-20",
-              "GEMINI_API_KEY": "",
+              "GEMINI_API_KEY": "synthetic-ci-only-placeholder",
           }
           values["TRUSTREFUND_DATABASE_URL"] = (
               f"postgresql+psycopg://trustrefund_app:{values['TRUSTREFUND_APP_PASSWORD']}@127.0.0.1:5433/trustrefund"
