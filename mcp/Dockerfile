@@ -1,7 +1,8 @@
 FROM python:3.11-slim-trixie
 WORKDIR /srv
 COPY mcp/requirements.txt ./requirements.txt
-RUN python -m pip install --no-cache-dir --upgrade pip==26.3 \
+RUN python -m pip install --no-cache-dir --upgrade \
+        pip==26.3 setuptools==78.1.1 wheel==0.46.2 jaraco.context==6.1.0 \
     && python -m pip install --no-cache-dir -r requirements.txt \
     && apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
 COPY mcp/insurer_simulator/ ./insurer_simulator/

@@ -23,7 +23,9 @@ RUN apt-get update && apt-get upgrade -y \
         tesseract-ocr tesseract-ocr-por \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 10001 trustrefund \
-    && useradd --uid 10001 --gid trustrefund --create-home --home-dir /home/trustrefund --shell /usr/sbin/nologin trustrefund
+    && useradd --uid 10001 --gid trustrefund --create-home --home-dir /home/trustrefund --shell /usr/sbin/nologin trustrefund \
+    && python -m pip install --no-cache-dir --upgrade \
+        pip==26.3 setuptools==78.1.1 wheel==0.46.2 jaraco.context==6.1.0
 
 WORKDIR /srv
 ENV PATH="/opt/venv/bin:$PATH" \
