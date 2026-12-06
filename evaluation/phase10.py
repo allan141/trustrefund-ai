@@ -71,7 +71,7 @@ def evaluate_retrieval(retriever, queries: list[dict]) -> dict:
             rank = next((position for position, candidate in enumerate(results, 1)
                          if candidate.node.metadata.get("arquivo") == case["document"]), None)
             ranks.append({"case": index + 1, "rank": rank, "duration_ms": round((perf_counter() - start) * 1000, 3)})
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001 - evaluation records dependency failures by type only
             ranks.append({"case": index + 1, "rank": None, "error": type(error).__name__})
     return {"total": len(ranks), "retrieved": sum(row["rank"] is not None for row in ranks),
             "first_rank": sum(row["rank"] == 1 for row in ranks), "results": ranks}

@@ -15,7 +15,11 @@ from llama_index.core.node_parser import SentenceSplitter
 from llama_index.embeddings.langchain import LangchainEmbedding
 
 from app.llm import (
-    EMBEDDING_DIMENSIONS, ModelConfigurationError, create_embeddings, embedding_model_name, model_settings,
+    EMBEDDING_DIMENSIONS,
+    ModelConfigurationError,
+    create_embeddings,
+    embedding_model_name,
+    model_settings,
 )
 from app.rag.corpus import verify_corpus
 
@@ -98,6 +102,6 @@ def main() -> int:
 if __name__ == "__main__":
     try:
         raise SystemExit(main())
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001 - command boundary sanitizes provider and parser failures
         message = str(error) if isinstance(error, ModelConfigurationError) else type(error).__name__
         raise SystemExit(f"Index build failed: {message}") from None

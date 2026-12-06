@@ -107,7 +107,7 @@ def check_transcript(turns: list[dict], third_party_member_ids: list[str] = ()
                     "cpf_completo", n, "Unmasked CPF"))
                 break
 
-        if match := CID.search(text):
+        if CID.search(text):
             problems.append(ObjectiveViolation(
                 "cid_ou_diagnostico", n, "ICD code in response"))
 

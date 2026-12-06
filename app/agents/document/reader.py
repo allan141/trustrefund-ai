@@ -5,8 +5,8 @@ import io
 from pathlib import Path
 
 import pymupdf
-from PIL import Image
 import pytesseract
+from PIL import Image
 
 
 def decode_base64(conteudo_base64: str) -> bytes:

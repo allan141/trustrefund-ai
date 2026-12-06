@@ -1,30 +1,41 @@
-from pathlib import Path
 import json
 import os
 import unittest
 from datetime import date, timedelta
 from decimal import Decimal
+from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from fastapi.testclient import TestClient
 import httpx
 import pymupdf
+from fastapi.testclient import TestClient
+from insurer_simulator.server import build_server
 
-from app.calculation.reimbursement import calculate_base_reimbursement, calculate_annual_limit_brl
-from app.llm import ModelUnavailable, create_embeddings, embedding_model_name, model_settings
+from app.calculation.reimbursement import (
+    calculate_annual_limit_brl,
+    calculate_base_reimbursement,
+)
+from app.llm import (
+    ModelUnavailable,
+    create_embeddings,
+    embedding_model_name,
+    model_settings,
+)
 from app.rag.retriever import HybridRetriever
 from evaluation.citations import valid_citations
 from evaluation.conversation import run_scenario
 from evaluation.scoring import score_scenario
-from insurer_simulator.server import build_server
 
 ROOT = Path(__file__).resolve().parents[1]
 
 with patch.dict(os.environ, {
     "GEMINI_API_KEY": "test-key",
 }, clear=True), patch("app.rag.retriever.HybridRetriever"):
-    from app.agents.supervisor.graph import _check_filing_deadline, _finalize_calculation
+    from app.agents.supervisor.graph import (
+        _check_filing_deadline,
+        _finalize_calculation,
+    )
     from app.main import app
 
 
@@ -78,15 +89,15 @@ class PhaseZeroTests(unittest.TestCase):
             with TemporaryDirectory() as temp:
                 directory = Path(temp)
                 (directory / "manifest.json").write_text("{}", encoding="utf-8")
-                with patch("app.rag.retriever.DIR_STORAGE", directory):
-                    with self.assertRaisesRegex(RuntimeError, "RAG index is incompatible"):
-                        HybridRetriever()
+                with patch("app.rag.retriever.DIR_STORAGE", directory), \
+                        self.assertRaisesRegex(RuntimeError, "RAG index is incompatible"):
+                    HybridRetriever()
 
     def test_calculation_expectations(self):
         base = calculate_base_reimbursement(
-            Decimal("200"), Decimal("240"), "Pleno", date(2025, 9, 5), date(2026, 4, 27),
+            Decimal(200), Decimal(240), "Pleno", date(2025, 9, 5), date(2026, 4, 27),
         )
-        self.assertEqual(base.valor_apos_coparticipacao, Decimal("120"))
+        self.assertEqual(base.valor_apos_coparticipacao, Decimal(120))
         self.assertEqual(calculate_annual_limit_brl(Decimal("95.10")) - 4500, Decimal("64.80"))
 
     def test_filing_boundaries(self):

@@ -275,12 +275,12 @@ def _policy_identifiers(
     )
 
     padroes_circular = (
-        r"circular(?:\s+normativa)?"
+        (r"circular(?:\s+normativa)?"
         r"\s*(?:n[ºo°.]?\s*)?"
-        r"(\d{1,4})\s*/\s*(20\d{2})",
+        r"(\d{1,4})\s*/\s*(20\d{2})"),
 
-        r"circular[_\-\s]+"
-        r"(\d{1,4})[_\-\s/]+(20\d{2})",
+        (r"circular[_\-\s]+"
+        r"(\d{1,4})[_\-\s/]+(20\d{2})"),
     )
 
     for padrao in padroes_circular:
@@ -1241,8 +1241,8 @@ def run_policy_agent(
             "regras_candidatas": [],
             "regras_aplicadas": [],
             "pendencias": [
-                "Faltam informações para realizar "
-                "a análise normativa."
+                ("Faltam informações para realizar "
+                "a análise normativa.")
             ],
             "teto_urs": None,
             "valor_urs": None,
@@ -1298,7 +1298,7 @@ def run_policy_agent(
                 encontrados
             )
 
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - retrieval failures are isolated per query and logged without content
             logging.getLogger(__name__).warning("Operation failed (%s)", type(exc).__name__)
 
     resultados = (
@@ -1406,7 +1406,7 @@ Se houver dúvida sobre um número, retorne null.
             )
         )
 
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - structured model failures return an explicit incomplete analysis
         logging.getLogger(__name__).warning("Operation failed (%s)", type(exc).__name__)
 
         return {
@@ -1418,8 +1418,8 @@ Se houver dúvida sobre um número, retorne null.
             "regras_candidatas": [],
             "regras_aplicadas": [],
             "pendencias": [
-                "Não foi possível concluir "
-                "a análise normativa."
+                ("Não foi possível concluir "
+                "a análise normativa.")
             ],
             "teto_urs": None,
             "valor_urs": None,
@@ -1538,7 +1538,7 @@ CONTEXTO:
                             chave
                         )
 
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - optional URS lookup must fail closed without inventing a value
             logging.getLogger(__name__).warning("Operation failed (%s)", type(exc).__name__)
 
     valor_urs_final = (

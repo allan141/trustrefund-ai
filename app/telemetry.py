@@ -106,7 +106,7 @@ class RequestTelemetry:
                 current.set_attribute("http.response.status_code", status or 500)
                 if status is None or status >= 500:
                     current.set_status(Status(StatusCode.ERROR))
-        except Exception:
+        except Exception:  # noqa: BLE001 - ASGI boundary returns a generic 500 without leaking app errors
             if status is None:
                 await JSONResponse({"detail": "Service unavailable."}, status_code=500)(
                     scope, receive, correlated,

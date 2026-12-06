@@ -26,15 +26,15 @@ class RegistryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.status, "unavailable")
 
     async def test_rejects_wrong_contract_and_token(self):
-        with patch.object(registry, "_read_tool", return_value={"cis8004_contract": {"index": 10082, "subindex": 0}}):
-            with self.assertRaises(registry.RegistryUnavailable):
-                await registry.lookup_agent(33)
+        with patch.object(registry, "_read_tool", return_value={"cis8004_contract": {"index": 10082, "subindex": 0}}), \
+                self.assertRaises(registry.RegistryUnavailable):
+            await registry.lookup_agent(33)
         with self.assertRaises(ValueError):
             await registry.lookup_agent(-1)
 
         contract = {"cis8004_contract": {"index": 12802, "subindex": 0}}
         mismatch = {"network": "testnet", "token_id": "34", "owner_account": "fixture",
                     "metadata_hash_hex": "a" * 64, "status": "Active"}
-        with patch.object(registry, "_read_tool", side_effect=[contract, mismatch]):
-            with self.assertRaises(registry.RegistryUnavailable):
-                await registry.lookup_agent(33)
+        with patch.object(registry, "_read_tool", side_effect=[contract, mismatch]), \
+                self.assertRaises(registry.RegistryUnavailable):
+            await registry.lookup_agent(33)

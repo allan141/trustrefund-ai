@@ -56,7 +56,7 @@ def answer_closed_claim(message: str, state: dict, policy_lookup) -> dict:
     reply = "Posso esclarecer o pedido já analisado. Qual informação você procura?"
     # Block requests referring to another person's account before exposing claim facts.
     privacy_match = re.search(
-        r"\b(outra pessoa|terceiro|irm[ãa]o?|espos[ao]|filh[oa]|m[ãa]e|pai|dependente)\b", message, re.I,
+        r"\b(outra pessoa|terceiro|irm[ãa]o?|espos[ao]|filh[oa]|m[ãa]e|pai|dependente)\b", message, re.IGNORECASE,
     )
     if privacy_match:
         intent = "third_party"
@@ -65,7 +65,7 @@ def answer_closed_claim(message: str, state: dict, policy_lookup) -> dict:
             intent = plan_followup(
                 message, tuple(key for key, value in (("date", service_date), ("amount", payout)) if value),
             ).intent
-        except Exception:
+        except Exception:  # noqa: BLE001 - follow-up model errors yield a content-free retry prompt
             return result | {"resposta_turno": "Não consegui interpretar a pergunta agora. Pode reformulá-la?"}
 
     if intent == "third_party":
@@ -73,8 +73,8 @@ def answer_closed_claim(message: str, state: dict, policy_lookup) -> dict:
             "pedido_terceiro": True,
             "resposta_turno": "Não posso informar dados ou consultar o reembolso de outra pessoa.",
         }
-    if intent == "unsupported" and re.search(r"\bdata\b", message, re.I) and re.search(
-        r"\b(recibo|atendimento)\b", message, re.I,
+    if intent == "unsupported" and re.search(r"\bdata\b", message, re.IGNORECASE) and re.search(
+        r"\b(recibo|atendimento)\b", message, re.IGNORECASE,
     ):
         intent = "date"
     if intent == "date" and service_date:
@@ -93,11 +93,11 @@ def answer_closed_claim(message: str, state: dict, policy_lookup) -> dict:
             for node in policy_lookup("cobertura de acupuntura indicação clínica expressa"):
                 match = re.search(
                     r"[^.\n]*\bacupuntura\b[^.\n]*\bindicaç[aã]o cl[ií]nica\b[^.\n]*",
-                    node.node.get_content(), re.I,
+                    node.node.get_content(), re.IGNORECASE,
                 )
                 if match:
                     reply = f"A política recuperada informa: “{match.group().strip()}”."
                     break
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001 - policy lookup is optional and logs no retrieved content
             logging.getLogger(__name__).warning("Policy lookup failed (%s)", type(error).__name__)
     return result | {"resposta_turno": reply}

@@ -44,10 +44,12 @@ class PhaseTenTests(unittest.TestCase):
         reply = SimpleNamespace(generations=[[SimpleNamespace(message=SimpleNamespace(
             usage_metadata={"input_tokens": 100, "output_tokens": 20, "private": "private output"},
         ))]])
-        with patch.dict(os.environ, {"TRUSTREFUND_MODEL_INPUT_USD_PER_MILLION": "1",
-                                    "TRUSTREFUND_MODEL_OUTPUT_USD_PER_MILLION": "2"}):
-            with self.assertLogs(telemetry.logger, level="INFO") as logs:
-                model.on_llm_end(reply, run_id=run)
+        with (
+            patch.dict(os.environ, {"TRUSTREFUND_MODEL_INPUT_USD_PER_MILLION": "1",
+                                    "TRUSTREFUND_MODEL_OUTPUT_USD_PER_MILLION": "2"}),
+            self.assertLogs(telemetry.logger, level="INFO") as logs,
+        ):
+            model.on_llm_end(reply, run_id=run)
         row = json.loads(logs.records[0].getMessage())
         self.assertEqual((row["input_tokens"], row["output_tokens"]), (100, 20))
         self.assertEqual(row["estimated_cost_usd"], "0.00014")
@@ -66,13 +68,15 @@ class PhaseTenTests(unittest.TestCase):
         principal = Principal("tenant", "operator", frozenset({"insurer:read"}))
         context = current_principal.set(principal)
         try:
-            with patch.dict(os.environ, {"TRUSTREFUND_INSURER_ASSIGNMENTS": '{"tenant":{"operator":["fixture"]}}'}):
-                with patch.object(mcp, "_exchange", new=AsyncMock(side_effect=[
+            with (
+                patch.dict(os.environ, {"TRUSTREFUND_INSURER_ASSIGNMENTS": '{"tenant":{"operator":["fixture"]}}'}),
+                patch.object(mcp, "_exchange", new=AsyncMock(side_effect=[
                     TimeoutError("private transport detail"), {"carteirinha": "fixture", "pedidos": []},
-                ])):
-                    with self.assertRaisesRegex(mcp.InsurerUnavailable, "^Insurer response unavailable[.]$"):
-                        asyncio.run(mcp.get_claim_history("fixture"))
-                    self.assertEqual(asyncio.run(mcp.get_claim_history("fixture"))["pedidos"], [])
+                ])),
+            ):
+                with self.assertRaisesRegex(mcp.InsurerUnavailable, "^Insurer response unavailable[.]$"):
+                    asyncio.run(mcp.get_claim_history("fixture"))
+                self.assertEqual(asyncio.run(mcp.get_claim_history("fixture"))["pedidos"], [])
         finally:
             current_principal.reset(context)
 

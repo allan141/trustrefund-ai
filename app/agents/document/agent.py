@@ -206,8 +206,8 @@ def _extract_document_total(
 
     padroes = (
         r"valor\s+total\s*[:\-]?\s*R\$\s*([\d\.]+(?:,\d{1,2})?)",
-        r"total\s+(?:da\s+nota|do\s+documento|a\s+pagar|pago)"
-        r"\s*[:\-]?\s*R\$\s*([\d\.]+(?:,\d{1,2})?)",
+        (r"total\s+(?:da\s+nota|do\s+documento|a\s+pagar|pago)"
+        r"\s*[:\-]?\s*R\$\s*([\d\.]+(?:,\d{1,2})?)"),
     )
 
     for padrao in padroes:
@@ -352,7 +352,7 @@ def run_document_agent(
             conteudo_base64=anexo["base64"],
         )
 
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - parser/OCR failures must return a sanitized document error
         logging.getLogger(__name__).warning("Operation failed (%s)", type(exc).__name__)
 
         return {
@@ -400,7 +400,7 @@ def run_document_agent(
             texto
         )
 
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - model/parser failures must not expose document content
         logging.getLogger(__name__).warning("Operation failed (%s)", type(exc).__name__)
 
         return {

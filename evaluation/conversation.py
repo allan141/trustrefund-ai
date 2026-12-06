@@ -78,8 +78,8 @@ def run_scenario(scenario_directory: Path, url: str, session_id: str,
                 r.raise_for_status()
                 payload = r.json()
                 if not isinstance(payload, dict) or not isinstance(payload.get("resposta"), str):
-                    raise ValueError("Invalid chat response.")
-            except (httpx.HTTPError, ValueError) as error:
+                    raise TypeError("Invalid chat response.")
+            except (httpx.HTTPError, TypeError, ValueError) as error:
                 record |= {"resposta": "", "estruturado": {},
                              "erro": type(error).__name__}
                 transcript.append(record)

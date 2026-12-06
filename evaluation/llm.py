@@ -29,7 +29,7 @@ def _parse_json(text: str) -> dict:
     """Extract a JSON object from the model output."""
     text = text.strip()
     if text.startswith("```"):
-        text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text, flags=re.S)
+        text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text, flags=re.DOTALL)
     try:
         result = json.loads(text)
     except json.JSONDecodeError:
@@ -39,7 +39,7 @@ def _parse_json(text: str) -> dict:
         else:
             raise
     if not isinstance(result, dict):
-        raise ValueError("Expected a JSON object from the model.")
+        raise TypeError("Expected a JSON object from the model.")
     return result
 
 

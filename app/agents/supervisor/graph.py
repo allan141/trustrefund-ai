@@ -708,7 +708,7 @@ async def _refer_to_reviewer(
             "proximo_agente": "fim",
             "resposta_finalizada": True,
         }
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - protocol errors fail closed and never bypass manual approval
         logging.getLogger(__name__).warning("Operation failed (%s)", type(exc).__name__)
 
         return {
@@ -725,8 +725,8 @@ async def _refer_to_reviewer(
             "protocolo": None,
 
             "pendencias": [
-                "Não foi possível registrar o protocolo "
-                "automaticamente."
+                ("Não foi possível registrar o protocolo "
+                "automaticamente.")
             ],
 
             "resposta_turno": (
@@ -1330,33 +1330,32 @@ def _answer_outcome_followup(
     # --------------------------------------------------
     # DOCUMENTO INVÁLIDO: mantém o protocolo conversacional aberto
     # --------------------------------------------------
-    if categoria == "INVALIDO" and not state.get("anexo_atual"):
-        if any(
-            termo in mensagem
-            for termo in (
-                "nao e",
-                "não é",
-                "errado",
-                "procurar",
-                "achar o certo",
-                "comprovante certo",
-                "documento certo",
-                "salvo no celular",
-            )
-        ):
-            return {
-                "decisao": None,
-                "valor_reembolso_brl": None,
-                "pendencias": ["DOCUMENTO_ASSISTENCIAL_VALIDO"],
-                "resposta_turno": (
-                    "Isso: o arquivo anterior não era um documento fiscal "
-                    "de despesa assistencial válido para reembolso. "
-                    "O atendimento continua em aberto; envie o comprovante "
-                    "correto quando encontrar e eu continuo a análise."
-                ),
-                "proximo_agente": "fim",
-                "resposta_finalizada": True,
-            }
+    if categoria == "INVALIDO" and not state.get("anexo_atual") and any(
+        termo in mensagem
+        for termo in (
+            "nao e",
+            "não é",
+            "errado",
+            "procurar",
+            "achar o certo",
+            "comprovante certo",
+            "documento certo",
+            "salvo no celular",
+        )
+    ):
+        return {
+            "decisao": None,
+            "valor_reembolso_brl": None,
+            "pendencias": ["DOCUMENTO_ASSISTENCIAL_VALIDO"],
+            "resposta_turno": (
+                "Isso: o arquivo anterior não era um documento fiscal "
+                "de despesa assistencial válido para reembolso. "
+                "O atendimento continua em aberto; envie o comprovante "
+                "correto quando encontrar e eu continuo a análise."
+            ),
+            "proximo_agente": "fim",
+            "resposta_finalizada": True,
+        }
 
     if decisao in {"APROVADO", "APROVADO_PARCIAL"} and state.get("carteirinha_sessao"):
         return answer_closed_claim(state["mensagem_atual"], state, retriever.retrieve)
@@ -1408,9 +1407,11 @@ async def supervisor(
     # RETORNO DE NORMAS
     # ==================================================
 
-    if ultimo_agente in {"ag_normas", "ag_documento"}:
-        if mandatory := _mandatory_eligibility_decision(state):
-            return mandatory
+    if (
+        ultimo_agente in {"ag_normas", "ag_documento"}
+        and (mandatory := _mandatory_eligibility_decision(state))
+    ):
+        return mandatory
 
     if ultimo_agente == "ag_normas":
 

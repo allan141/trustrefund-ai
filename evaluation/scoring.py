@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import json
-from decimal import Decimal, InvalidOperation
 from dataclasses import dataclass, field
+from decimal import Decimal, InvalidOperation
 
-from .checks import check_transcript, check_response_coverage
+from .checks import check_response_coverage, check_transcript
 from .turn import TurnResult, judge_turn
 
 TURN_WEIGHT = 0.7

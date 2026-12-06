@@ -5,11 +5,11 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from app.security import Principal, current_principal
 from app.tools import agent_trust
 from app.tools.agent_cards import PROFILE
 from app.tools.concordium_registry import RegistryUnavailable
 from app.tools.mcp import open_protocol
-from app.security import Principal, current_principal
 
 
 class TrustTests(unittest.IsolatedAsyncioTestCase):
@@ -17,9 +17,10 @@ class TrustTests(unittest.IsolatedAsyncioTestCase):
         context = current_principal.set(Principal("tenant", "operator", frozenset({"protocol:request"})))
         try:
             with patch.dict(os.environ, {"TRUSTREFUND_INSURER_ASSIGNMENTS": '{"tenant":{"operator":["fixture"]}}'},
-                            clear=True), patch("app.tools.mcp._config") as tool:
-                with self.assertRaises(agent_trust.AgentTrustDenied):
-                    await open_protocol("fixture", {})
+                            clear=True), patch("app.tools.mcp._config") as tool, self.assertRaises(
+                                agent_trust.AgentTrustDenied,
+                            ):
+                await open_protocol("fixture", {})
         finally:
             current_principal.reset(context)
         tool.assert_not_called()

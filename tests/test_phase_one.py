@@ -11,8 +11,16 @@ import httpx
 from docx import Document
 from langchain_core.embeddings import Embeddings
 
-from app.agents.policy.validator import validate_candidate_rules, validate_procedure_code
-from app.llm import EMBEDDING_DIMENSIONS, GEMINI_ENDPOINT, ModelConfigurationError, model_settings
+from app.agents.policy.validator import (
+    validate_candidate_rules,
+    validate_procedure_code,
+)
+from app.llm import (
+    EMBEDDING_DIMENSIONS,
+    GEMINI_ENDPOINT,
+    ModelConfigurationError,
+    model_settings,
+)
 from app.rag.corpus import document_hashes
 from app.rag.retriever import HybridRetriever
 from evaluation.llm import ModelResponseError, generate_json
@@ -32,11 +40,13 @@ class FixtureEmbeddings(Embeddings):
 
 class PhaseOneTests(unittest.TestCase):
     def test_direct_key_cannot_be_sent_to_another_host(self):
-        with patch.dict(os.environ, {
-            "GEMINI_API_KEY": "synthetic-secret", "GEMINI_BASE_URL": "https://other.invalid",
-        }, clear=True):
-            with self.assertRaisesRegex(ModelConfigurationError, "official Gemini endpoint"):
-                model_settings()
+        with (
+            patch.dict(os.environ, {
+                "GEMINI_API_KEY": "synthetic-secret", "GEMINI_BASE_URL": "https://other.invalid",
+            }, clear=True),
+            self.assertRaisesRegex(ModelConfigurationError, "official Gemini endpoint"),
+        ):
+            model_settings()
 
     def test_evaluator_retries_transient_response_and_honors_delay(self):
         statuses = iter((429, 503, 200))

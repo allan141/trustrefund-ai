@@ -11,7 +11,6 @@ from fastapi.testclient import TestClient
 from app import audit
 from app.security import AccessStore
 
-
 IDENTITY = audit.TrustedIdentity(1532, audit.OWNER, "https://example.com/agent-card.json", "a" * 64)
 TX = "b" * 64
 
@@ -112,6 +111,8 @@ class AuditTests(unittest.TestCase):
             self.client.put(f"{path}/receipt", json={"transaction_hash": tx}, headers=self.reconciler)
             finalized = {"status": "finalized", "sender": IDENTITY.owner, "hash": tx,
                          "data": record.commitment} | {field: "wrong"}
-            with patch.object(audit, "check_trust", new=AsyncMock(return_value="verified")):
-                with patch.object(audit, "read_receipt", return_value=finalized):
-                    self.assertEqual(self.client.post(f"{path}/verify", headers=self.reconciler).json()["state"], "rejected")
+            with (
+                patch.object(audit, "check_trust", new=AsyncMock(return_value="verified")),
+                patch.object(audit, "read_receipt", return_value=finalized),
+            ):
+                self.assertEqual(self.client.post(f"{path}/verify", headers=self.reconciler).json()["state"], "rejected")

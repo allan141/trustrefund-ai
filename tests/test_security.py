@@ -8,10 +8,10 @@ from uuid import uuid4
 
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
+from test_phase_zero import app
 
 from app import audit, security
 from app.tools import mcp
-from test_phase_zero import app
 
 
 class SecurityTests(unittest.TestCase):

@@ -2,14 +2,14 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import AsyncMock, patch
 from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
 
 from fastapi.testclient import TestClient
+from test_phase_zero import app
 
 from app import security, workspace
 from app.schemas import ChatResponse
-from test_phase_zero import app
 
 
 class WorkspaceTests(unittest.TestCase):

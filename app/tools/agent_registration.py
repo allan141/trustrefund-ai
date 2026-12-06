@@ -9,9 +9,19 @@ from pathlib import Path
 import anyio
 import httpx
 
-from app.tools.agent_cards import validate_owner, validate_uri, verify_card_bytes, write_versioned
-from app.tools.concordium_registry import CONTRACT, NETWORK, _confirm_contract, call_registry_tool
 from app.telemetry import measured
+from app.tools.agent_cards import (
+    validate_owner,
+    validate_uri,
+    verify_card_bytes,
+    write_versioned,
+)
+from app.tools.concordium_registry import (
+    CONTRACT,
+    NETWORK,
+    _confirm_contract,
+    call_registry_tool,
+)
 
 
 @measured("dependency", "agent_card")
@@ -20,8 +30,10 @@ async def fetch_card(uri: str) -> bytes:
     validate_uri(uri)
     content = bytearray()
     with anyio.fail_after(10):
-        async with httpx.AsyncClient(timeout=5, follow_redirects=False) as client:
-            async with client.stream("GET", uri) as response:
+        async with (
+            httpx.AsyncClient(timeout=5, follow_redirects=False) as client,
+            client.stream("GET", uri) as response,
+        ):
                 response.raise_for_status()
                 async for chunk in response.aiter_bytes(chunk_size=8192):
                     if len(content) + len(chunk) > 65_536:

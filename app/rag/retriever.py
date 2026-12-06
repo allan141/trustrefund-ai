@@ -2,21 +2,15 @@ from __future__ import annotations
 
 import json
 import os
-from llama_index.core.llms import MockLLM
-
 from pathlib import Path
 
 from llama_index.core import (
     StorageContext,
     load_index_from_storage,
 )
-from app.rag.reranker import DeterministicReranker
-from app.rag.corpus import verify_corpus
-from app.telemetry import measured, span
-
+from llama_index.core.llms import MockLLM
 from llama_index.core.retrievers import QueryFusionRetriever
 from llama_index.core.retrievers.fusion_retriever import FUSION_MODES
-
 from llama_index.embeddings.langchain import LangchainEmbedding
 from llama_index.retrievers.bm25 import BM25Retriever
 
@@ -27,7 +21,9 @@ from app.llm import (
     load_environment,
     model_settings,
 )
-
+from app.rag.corpus import verify_corpus
+from app.rag.reranker import DeterministicReranker
+from app.telemetry import measured, span
 
 ROOT = Path(__file__).resolve().parents[2]
 DIR_STORAGE = ROOT / "storage"

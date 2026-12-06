@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import os
 import re
-from time import perf_counter
 from pathlib import Path
+from time import perf_counter
 
 CHAT_MODEL = "gemini-3.5-flash-lite"
 EMBEDDING_MODEL = "gemini-embedding-001"
@@ -70,6 +70,7 @@ def embedding_model_name() -> str:
 
 def create_llm(**options):
     from langchain_google_genai import ChatGoogleGenerativeAI
+
     from app.telemetry import ModelTelemetry
 
     endpoint, key = model_settings()
@@ -133,7 +134,7 @@ def main() -> None:
         print("Embedding latency seconds:", round(perf_counter() - started, 3))
     except ModelConfigurationError as error:
         raise SystemExit(str(error)) from None
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001 - CLI smoke errors report only a type, never key/request details
         raise SystemExit(f"Gemini smoke test failed ({type(error).__name__}).") from None
 
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 import hmac
 import os
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -42,7 +42,7 @@ class InsurerSimulator:
         registro = {
             "protocolo": numero,
             "carteirinha": carteirinha,
-            "aberto_em": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "aberto_em": datetime.now(UTC).isoformat(timespec="seconds"),
             "status": "EM_ANALISE",
             "payload": payload,
         }

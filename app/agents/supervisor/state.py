@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any, Annotated, TypedDict
+from typing import Annotated, Any, TypedDict
 
 from langchain_core.messages import BaseMessage
 from langgraph.graph.message import add_messages

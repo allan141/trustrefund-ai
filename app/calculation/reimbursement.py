@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
-from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 
 @dataclass
@@ -211,14 +211,14 @@ def calculate_annual_limit_brl(
     valor_urs: Decimal,
 ) -> Decimal:
     # ART-45: 48 URS por ano civil
-    return Decimal("48") * valor_urs
+    return Decimal(48) * valor_urs
 
 
 def sum_reimbursements_for_year(
     historico: dict,
     ano: int,
 ) -> Decimal:
-    total = Decimal("0")
+    total = Decimal(0)
 
     pedidos = historico.get("pedidos", [])
 
@@ -279,11 +279,10 @@ def apply_annual_limit(
         - total_reembolsado
     )
 
-    if saldo < Decimal("0"):
-        saldo = Decimal("0")
+    saldo = max(saldo, Decimal(0))
 
-    if saldo == Decimal("0"):
-        valor_final = Decimal("0")
+    if saldo == Decimal(0):
+        valor_final = Decimal(0)
         saldo_esgotado = True
         limite_reduziu = True
 

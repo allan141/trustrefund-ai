@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+
 from app.rag.corpus import SOURCE_SUFFIXES
 
 CITATION_PATTERNS = (

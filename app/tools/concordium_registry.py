@@ -7,10 +7,11 @@ import re
 from typing import Literal
 
 import anyio
-from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 from pydantic import BaseModel, ValidationError
+
 from app.telemetry import measured
+from mcp import ClientSession
 
 ENDPOINT = "https://agent-registry-mcp.concordium.com/mcp"
 NETWORK = "testnet"
@@ -57,10 +58,11 @@ async def call_registry_tool(tool: str, **arguments) -> dict | None:
         raise ValueError("Unsupported registry tool.")
     try:
         with anyio.fail_after(15):
-            async with streamable_http_client(ENDPOINT) as (reader, writer, _):
-                async with ClientSession(reader, writer) as session:
-                    await session.initialize()
-                    result = await session.call_tool(tool, {**arguments, "network": NETWORK})
+            async with streamable_http_client(ENDPOINT) as (reader, writer, _), ClientSession(
+                reader, writer,
+            ) as session:
+                await session.initialize()
+                result = await session.call_tool(tool, {**arguments, "network": NETWORK})
         if result.isError:
             raise RegistryUnavailable("Registry rejected the request.")
         payload = result.structuredContent
@@ -75,7 +77,7 @@ async def call_registry_tool(tool: str, **arguments) -> dict | None:
         return payload
     except RegistryUnavailable:
         raise
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001 - provider failures are normalized without remote response data
         raise RegistryUnavailable(f"Registry call failed ({type(error).__name__}).") from None
 
 

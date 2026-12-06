@@ -18,9 +18,9 @@ class HostedRegistrationTests(unittest.IsolatedAsyncioTestCase):
             patch("app.tools.agent_registration.fetch_card", return_value=card + b"\n"),
             patch("app.tools.agent_registration._confirm_contract") as confirm,
             patch("app.tools.agent_registration.call_registry_tool") as builder,
+            self.assertRaisesRegex(ValueError, "Hosted Agent Card bytes differ"),
         ):
-            with self.assertRaisesRegex(ValueError, "Hosted Agent Card bytes differ"):
-                await prepare_registration("fixture", uri, card, digest)
+            await prepare_registration("fixture", uri, card, digest)
         confirm.assert_not_awaited()
         builder.assert_not_awaited()
 
