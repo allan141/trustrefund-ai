@@ -17,9 +17,9 @@ from llama_index.retrievers.bm25 import BM25Retriever
 from app.llm import (
     EMBEDDING_DIMENSIONS,
     create_embeddings,
+    embedding_provider_name,
     embedding_model_name,
     load_environment,
-    model_settings,
 )
 from app.rag.corpus import verify_corpus
 from app.rag.reranker import DeterministicReranker
@@ -51,7 +51,7 @@ class HybridRetriever:
             or manifest.get("embedding_dimensions") != EMBEDDING_DIMENSIONS
         ):
             raise RuntimeError("The RAG index is incompatible with the configured embeddings. Rebuild it.")
-        recipient, _ = model_settings()
+        recipient = embedding_provider_name()
         corpus_directory = Path(os.getenv("TRUSTREFUND_RUNTIME_KNOWLEDGE_DIRECTORY") or ROOT / "kb")
         approval = verify_corpus(corpus_directory, corpus_directory / ".authorization.json", recipient)
         if (

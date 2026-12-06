@@ -109,6 +109,7 @@ services:
       MCP_OPERADORA_URL: http://mcp:9000/mcp
       MCP_OPERADORA_TOKEN: ${MCP_OPERADORA_TOKEN:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      TRUSTREFUND_EMBEDDING_BACKEND: ${TRUSTREFUND_EMBEDDING_BACKEND:-gemini}
       TRUSTREFUND_DATABASE_URL: postgresql+psycopg://trustrefund_app:${TRUSTREFUND_APP_PASSWORD:?Set a unique application password in .env}@database:5432/trustrefund?sslmode=disable
       TRUSTREFUND_MIGRATION_DATABASE_URL: ""
       TRUSTREFUND_ADMIN_DATABASE_URL: ""
@@ -164,6 +165,7 @@ services:
       MCP_OPERADORA_URL: http://mcp:9000/mcp
       MCP_OPERADORA_TOKEN: ${MCP_OPERADORA_TOKEN:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      TRUSTREFUND_EMBEDDING_BACKEND: ${TRUSTREFUND_EMBEDDING_BACKEND:-gemini}
       TRUSTREFUND_DATABASE_URL: postgresql+psycopg://trustrefund_app:${TRUSTREFUND_APP_PASSWORD:?Set a unique application password in .env}@database:5432/trustrefund?sslmode=disable
       TRUSTREFUND_MIGRATION_DATABASE_URL: ""
       TRUSTREFUND_ADMIN_DATABASE_URL: ""

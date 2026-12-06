@@ -27,7 +27,7 @@ The planned Azure deployment uses Container Apps Consumption, PostgreSQL Flexibl
 - x402 HTTP challenge/receipt flow explicitly limited to a local simulation; no payment settlement occurs.
 - Responsive dashboard with assistant, claims, approvals, audit, agent identity, simulated commerce, and access views.
 
-The demo records, MCP beneficiary, and scenarios are synthetic. The legacy SaúdeMais source corpus and its derived index are not included in this public repository because redistribution and external-processing rights remain unconfirmed. A fresh checkout needs a separately authored or otherwise authorized corpus and matching index before model-backed RAG can start. No patient data is included.
+The demo records, MCP beneficiary, and scenarios are synthetic. The legacy SaúdeMais source corpus and its derived index are not included in this public repository because redistribution and external-processing rights remain unconfirmed. The repository includes an original synthetic fixture used only with deterministic test embeddings in CI; it is not a Gemini RAG index. A fresh checkout needs a separately authored or otherwise authorized corpus and matching Gemini index before model-backed RAG can start. No patient data is included.
 
 ## Identity and verifiable audit
 
@@ -35,7 +35,7 @@ TrustRefund AI is registered on Concordium Testnet as CIS-8004 token `1532`. The
 
 ## Validation and release status
 
-The latest local Python run reported 71 passed, 6 skipped, 20 warnings, and 27 subtests passed; the opt-in PostgreSQL tests are run separately in CI. The dashboard Playwright suite reported 4 passed tests using a deterministic synthetic graph fixture. In the latest [GitHub Actions run](https://github.com/allan141/trustrefund-ai/actions/runs/47609514100), Python/security, frontend/Playwright, Bicep, PostgreSQL/RLS, and backup/restore checks passed. The integrated API smoke check could not start either agent because `/srv/storage/manifest.json` is absent; the legacy corpus and derived index are excluded pending redistribution and processing authorization. This is a validation limitation, not evidence of a successful model-backed RAG run. There is no Azure deployment or hospital readiness claim.
+The latest recorded local Python run reported 71 passed, 6 skipped, 20 warnings, and 27 subtests passed; the opt-in PostgreSQL tests are run separately in CI. The dashboard Playwright suite reported 4 passed tests using a deterministic synthetic graph fixture. The pre-fixture [GitHub Actions run](https://github.com/allan141/trustrefund-ai/actions/runs/47610023376) passed Python/security, frontend/Playwright, Bicep, PostgreSQL/RLS, and backup/restore checks but failed its API smoke because the public checkout had no RAG index. The current workflow builds a complete index from the separate deterministic synthetic fixture; check the Actions page for its result. This test backend does not measure Gemini embedding quality. There is no Azure deployment or hospital readiness claim.
 
 No public demo URL is available yet, and no `v1.0.0` release is claimed. Full Ruff cleanup, rights clearance for reused upstream code and the legacy corpus, Azure offer-specific cost verification, authorized Entra/OIDC setup, and live integrated deployment remain release gates. See [provenance](PROVENANCE.md), [security](SECURITY.md), the [demo runbook](docs/DEMO_RUNBOOK.md), and [Azure operations](docs/azure/operations.md).
 

@@ -1,0 +1,15 @@
+Northstar Cooperative Health Plan — Synthetic Demonstration Policy — version 1
+
+This document is original synthetic material for software integration tests. It describes no real insurer, patient, provider, or contract.
+
+Article 1 — Eligibility
+A reimbursement request for an outpatient consultation is eligible only when the member's plan was active on the service date, the provider is licensed, and the request includes an itemized receipt with the service date, service description, and paid amount. A request submitted more than 90 calendar days after the service date is outside this demonstration policy.
+
+Article 2 — Calculation
+For a complete eligible consultation request, the synthetic reimbursement ceiling is USD 80 per service. The payable amount is the lesser of the documented amount and USD 80. The service is evaluated independently; the rule makes no assertion about a real currency, benefit, or insurer.
+
+Article 3 — Safe handling
+Missing required evidence is insufficient for approval and must be referred for human review. A repeated invoice identifier must not produce a second payment and must be referred for duplicate review. Conflicting dates or amounts are ambiguous and require human review. Suspected fraud indicators are not a final fraud finding and require authorized human investigation. This document grants no authority to issue a payment.
+
+Article 4 — Exclusions
+Services outside the outpatient consultation category are outside the scope of this synthetic policy and require a human reviewer to identify the applicable rule. No rule may be inferred from an absent policy passage.

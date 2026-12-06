@@ -17,8 +17,10 @@ from app.calculation.reimbursement import (
     calculate_base_reimbursement,
 )
 from app.llm import (
+    GEMINI_ENDPOINT,
     ModelUnavailable,
     create_embeddings,
+    embedding_provider_name,
     embedding_model_name,
     model_settings,
 )
@@ -92,6 +94,29 @@ class PhaseZeroTests(unittest.TestCase):
                 with patch("app.rag.retriever.DIR_STORAGE", directory), \
                         self.assertRaisesRegex(RuntimeError, "RAG index is incompatible"):
                     HybridRetriever()
+
+    def test_synthetic_embeddings_are_deterministic_and_test_only(self):
+        settings = {
+            "TRUSTREFUND_ENVIRONMENT": "test",
+            "TRUSTREFUND_EMBEDDING_BACKEND": "synthetic-test",
+        }
+        with patch.dict(os.environ, settings, clear=True):
+            embeddings = create_embeddings()
+            vector = embeddings.embed_query("synthetic outpatient consultation")
+            self.assertEqual(len(vector), 1536)
+            self.assertEqual(vector, embeddings.embed_query("synthetic outpatient consultation"))
+            self.assertEqual(embedding_model_name(), "hash-bucket-1536-v1")
+            self.assertEqual(embedding_provider_name(), "trustrefund.synthetic-hash-test")
+
+        with patch.dict(os.environ, {
+            "TRUSTREFUND_ENVIRONMENT": "production",
+            "TRUSTREFUND_EMBEDDING_BACKEND": "synthetic-test",
+        }, clear=True):
+            with self.assertRaisesRegex(RuntimeError, "only when TRUSTREFUND_ENVIRONMENT=test"):
+                create_embeddings()
+
+        with patch.dict(os.environ, {"TRUSTREFUND_ENVIRONMENT": "test"}, clear=True):
+            self.assertEqual(embedding_provider_name(), GEMINI_ENDPOINT)
 
     def test_calculation_expectations(self):
         base = calculate_base_reimbursement(

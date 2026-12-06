@@ -18,8 +18,8 @@ from app.llm import (
     EMBEDDING_DIMENSIONS,
     ModelConfigurationError,
     create_embeddings,
+    embedding_provider_name,
     embedding_model_name,
-    model_settings,
 )
 from app.rag.corpus import verify_corpus
 
@@ -51,7 +51,7 @@ def main() -> int:
     destination = args.output.resolve()
     if destination.exists():
         parser.error("Output directory already exists. Choose a new directory.")
-    recipient, _ = model_settings()
+    recipient = embedding_provider_name()
     approval = verify_corpus(args.knowledge_base, args.authorization, recipient)
 
     documents = []

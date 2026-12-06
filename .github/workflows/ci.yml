@@ -100,6 +100,13 @@ jobs:
               "VITE_TRUSTREFUND_AUTH_MODE": "local",
               "TRUSTREFUND_REFERENCE_DATE": "2026-05-20",
               "GEMINI_API_KEY": "synthetic-ci-only-placeholder",
+              "TRUSTREFUND_EMBEDDING_BACKEND": "synthetic-test",
+              "TRUSTREFUND_KNOWLEDGE_DIRECTORY": os.path.join(
+                  os.environ["GITHUB_WORKSPACE"], "tests/fixtures/rag_corpus"
+              ),
+              "TRUSTREFUND_INDEX_DIRECTORY": os.path.join(
+                  os.environ["RUNNER_TEMP"], "trustrefund-rag-index"
+              ),
           }
           values["TRUSTREFUND_DATABASE_URL"] = (
               f"postgresql+psycopg://trustrefund_app:{values['TRUSTREFUND_APP_PASSWORD']}@127.0.0.1:5433/trustrefund"
@@ -116,6 +123,28 @@ jobs:
           PY
       - name: Validate Compose configuration
         run: docker compose --env-file "$RUNNER_TEMP/trustrefund-compose.env" config --quiet
+      - name: Build an authentic synthetic RAG index without external credentials
+        run: |
+          TRUSTREFUND_ENVIRONMENT=test TRUSTREFUND_EMBEDDING_BACKEND=synthetic-test .venv/bin/python - <<'PY'
+          import json
+          from pathlib import Path
+          from app.rag.corpus import document_hashes
+
+          corpus = Path("tests/fixtures/rag_corpus")
+          authorization = {
+              "recipient": "trustrefund.synthetic-hash-test",
+              "corpus_version": "northstar-synthetic-v1",
+              "approval_reference": "CI-only original synthetic corpus; local deterministic embeddings; no external processing",
+              "documents": document_hashes(corpus),
+          }
+          (corpus / ".authorization.json").write_text(
+              json.dumps(authorization, indent=2) + "\n", encoding="utf-8"
+          )
+          PY
+          TRUSTREFUND_ENVIRONMENT=test TRUSTREFUND_EMBEDDING_BACKEND=synthetic-test .venv/bin/python -m ingest.build \
+            --knowledge-base tests/fixtures/rag_corpus \
+            --authorization tests/fixtures/rag_corpus/.authorization.json \
+            --output "$RUNNER_TEMP/trustrefund-rag-index"
       - name: Start PostgreSQL and MCP, then migrate the disposable database
         run: |
           docker compose --env-file "$RUNNER_TEMP/trustrefund-compose.env" --profile ci build agent mcp integration-tests
@@ -136,6 +165,16 @@ jobs:
           curl --fail --retry 20 --retry-delay 3 --retry-all-errors http://127.0.0.1:8080/
           curl --fail --retry 20 --retry-delay 3 --retry-all-errors http://127.0.0.1:8000/health/ready
           curl --fail --retry 20 --retry-delay 3 --retry-all-errors http://127.0.0.1:8001/health/ready
+          docker compose --env-file "$RUNNER_TEMP/trustrefund-compose.env" exec -T agent python - <<'PY'
+          from app.agents.policy.agent import retriever
+          from app.database import check_database
+
+          assert check_database(), "Agent could not connect to its shared PostgreSQL database."
+          evidence = retriever.retrieve("What itemized receipt is needed for an outpatient consultation?")
+          assert evidence, "Synthetic RAG index returned no evidence."
+          assert any("itemized receipt" in result.node.get_content().lower() for result in evidence)
+          print("Shared PostgreSQL and synthetic hybrid retrieval checks passed.")
+          PY
           docker compose --env-file "$RUNNER_TEMP/trustrefund-compose.env" exec -T agent python - <<'PY'
           import asyncio, os
           import httpx

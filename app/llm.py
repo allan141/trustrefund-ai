@@ -64,7 +64,24 @@ def chat_model_name() -> str:
     return os.getenv("GEMINI_CHAT_MODEL", CHAT_MODEL)
 
 
+def _embedding_backend() -> str:
+    backend = os.getenv("TRUSTREFUND_EMBEDDING_BACKEND", "gemini").strip().lower()
+    if backend not in {"gemini", "synthetic-test"}:
+        raise ModelConfigurationError("TRUSTREFUND_EMBEDDING_BACKEND must be gemini or synthetic-test.")
+    if backend == "synthetic-test" and os.getenv("TRUSTREFUND_ENVIRONMENT") != "test":
+        raise ModelConfigurationError("Synthetic embeddings are available only when TRUSTREFUND_ENVIRONMENT=test.")
+    return backend
+
+
+def embedding_provider_name() -> str:
+    if _embedding_backend() == "synthetic-test":
+        return "trustrefund.synthetic-hash-test"
+    return GEMINI_ENDPOINT
+
+
 def embedding_model_name() -> str:
+    if _embedding_backend() == "synthetic-test":
+        return "hash-bucket-1536-v1"
     return os.getenv("GEMINI_EMBEDDING_MODEL", EMBEDDING_MODEL).removeprefix("models/")
 
 
@@ -85,6 +102,13 @@ def create_llm(**options):
 
 
 def create_embeddings(**options):
+    if _embedding_backend() == "synthetic-test":
+        if options:
+            raise ModelConfigurationError("Synthetic test embeddings do not accept provider-specific options.")
+        from app.rag.synthetic_embeddings import DeterministicTestEmbeddings
+
+        return DeterministicTestEmbeddings(dimensions=EMBEDDING_DIMENSIONS)
+
     from langchain_google_genai import GoogleGenerativeAIEmbeddings
 
     endpoint, key = model_settings()
