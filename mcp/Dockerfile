@@ -1,8 +1,9 @@
-FROM python:3.11-slim
+FROM python:3.11-slim-bookworm
 WORKDIR /srv
 COPY mcp/requirements.txt ./requirements.txt
 RUN python -m pip install --no-cache-dir --upgrade pip==26.3 \
-    && python -m pip install --no-cache-dir -r requirements.txt
+    && python -m pip install --no-cache-dir -r requirements.txt \
+    && apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
 COPY mcp/insurer_simulator/ ./insurer_simulator/
 COPY scenarios/ ./scenarios/
 RUN groupadd --gid 10001 trustrefund \
