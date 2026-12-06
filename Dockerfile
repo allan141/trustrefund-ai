@@ -4,7 +4,7 @@ COPY audit-chain/package.json audit-chain/package-lock.json ./
 RUN npm ci --omit=dev
 COPY audit-chain/receipt.mjs audit-chain/testnet.js ./
 
-FROM python:3.11-slim-bookworm AS python_dependencies
+FROM python:3.11-slim-trixie AS python_dependencies
 RUN apt-get update && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends gcc python3-dev \
     && rm -rf /var/lib/apt/lists/*
@@ -15,12 +15,12 @@ RUN python -m venv /opt/venv \
     && /opt/venv/bin/python -m pip install --no-cache-dir \
         setuptools==78.1.1 wheel==0.46.2 jaraco.context==6.1.0
 
-FROM python:3.11-slim-bookworm AS runtime
+FROM python:3.11-slim-trixie AS runtime
 
 # OCR runtime support. Compiler and headers remain in the dependency build stage.
 RUN apt-get update && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends \
-        poppler-utils tesseract-ocr tesseract-ocr-por \
+        tesseract-ocr tesseract-ocr-por \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 10001 trustrefund \
     && useradd --uid 10001 --gid trustrefund --create-home --home-dir /home/trustrefund --shell /usr/sbin/nologin trustrefund
@@ -44,7 +44,7 @@ EXPOSE 8000
 USER 10001:10001
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
 
-FROM python:3.11-slim-bookworm AS integration_tests
+FROM python:3.11-slim-trixie AS integration_tests
 COPY --from=python_dependencies /opt/venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH" \
     PYTHONDONTWRITEBYTECODE=1 \
