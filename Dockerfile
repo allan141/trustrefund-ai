@@ -13,7 +13,7 @@ RUN python -m venv /opt/venv \
     && /opt/venv/bin/python -m pip install --no-cache-dir --upgrade pip==26.3 \
     && /opt/venv/bin/python -m pip install --no-cache-dir -r /tmp/requirements.txt \
     && /opt/venv/bin/python -m pip install --no-cache-dir \
-        setuptools==78.1.1 wheel==0.46.2 jaraco.context==6.1.0
+        setuptools==82.0.0 wheel==0.46.2 jaraco.context==6.1.0
 
 FROM python:3.11-slim-trixie AS runtime
 
@@ -25,7 +25,7 @@ RUN apt-get update && apt-get upgrade -y \
     && groupadd --gid 10001 trustrefund \
     && useradd --uid 10001 --gid trustrefund --create-home --home-dir /home/trustrefund --shell /usr/sbin/nologin trustrefund \
     && python -m pip install --no-cache-dir --upgrade \
-        pip==26.3 setuptools==78.1.1 wheel==0.46.2 jaraco.context==6.1.0
+        pip==26.3 setuptools==82.0.0 wheel==0.46.2 jaraco.context==6.1.0
 
 WORKDIR /srv
 ENV PATH="/opt/venv/bin:$PATH" \
