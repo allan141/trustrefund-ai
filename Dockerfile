@@ -12,7 +12,7 @@ RUN python -m venv /opt/venv \
     && /opt/venv/bin/python -m pip install --no-cache-dir --upgrade pip==26.3 \
     && /opt/venv/bin/python -m pip install --no-cache-dir -r /tmp/requirements.txt
 
-FROM python:3.11-slim
+FROM python:3.11-slim AS runtime
 
 # OCR runtime support. Compiler and headers remain in the dependency build stage.
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -30,6 +30,7 @@ COPY --from=python_dependencies /opt/venv /opt/venv
 COPY app/ ./app/
 COPY alembic.ini ./alembic.ini
 COPY migrations/ ./migrations/
+RUN test -s /srv/alembic.ini && test -f /srv/migrations/env.py
 COPY --from=audit_sdk /usr/local/bin/node /usr/local/bin/node
 COPY --from=audit_sdk /audit-chain ./audit-chain/
 RUN mkdir -p /srv/security-local /srv/audit-local /srv/payments-local \

@@ -84,7 +84,9 @@ services:
       - agent
 
   agent:
-    build: .
+    build:
+      context: .
+      target: runtime
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--no-access-log"]
     depends_on:
       mcp:
