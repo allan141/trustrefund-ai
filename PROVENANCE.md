@@ -2,7 +2,7 @@
 
 ## Reused project components
 
-The initial workspace was supplied as a bootcamp project associated with Triggo in the project brief. The application, evaluation engine, and insurer simulator reuse code from that supplied workspace. The original author list, upstream URL, and project license were unavailable. Preserve existing notices and obtain the applicable source license or permission before redistribution. Triggo attribution records the stated origin and does not establish copyright ownership.
+The project owner confirmed authorship of the application code developed during the Triggo bootcamp. Triggo is retained here as provenance context; it does not imply that Triggo owns the code or grants a license. This authorship confirmation resolves the earlier uncertainty about the bootcamp-associated application code. It does not grant a blanket project license or replace review of third-party dependencies, package/system licenses, or notices.
 
 The original workspace used a Gemini-compatible gateway with chat, embeddings, judge and simulated framing, plus a gateway-specific credit balance path (`/saldo`). The application and evaluator use direct Gemini configuration. The balance query was retired in Phase 00, and the gateway aliases were removed after direct validation in Phase 02.
 
@@ -26,7 +26,7 @@ The fixtures and beneficiary profiles added during Phase 00 are synthetic and us
 
 ## Dependency license review
 
-Runtime pins were carried forward from the supplied workspace. Review installed package metadata and license texts, including transitive packages and system dependencies, for any redistribution. PyMuPDF in particular requires review of the AGPL or commercial licensing route applicable to the intended distribution. The project has no new blanket license grant.
+Runtime pins were carried forward from the supplied workspace. Review installed package metadata and license texts, including transitive packages and system dependencies, for any redistribution. PyMuPDF in particular requires review of the AGPL or commercial licensing route applicable to the intended distribution. The project has no blanket license grant.
 
 ## Index rebuild and validation
 

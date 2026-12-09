@@ -1,36 +1,39 @@
-# Roadmap
+# TrustRefund AI roadmap
 
-The project deadline is December 9, 2026, as supplied by the project brief.
+Updated 2026-12-09 after submission to the Concordium Trusted Agents Hackathon.
 
-| Stage | Deliverables | Acceptance |
-| --- | --- | --- |
-| Foundation | Direct Gemini, authorized demo index, application and MCP validation, local source history | Reproducible synthetic baseline and traceable findings |
-| Trust | Official read-only Testnet Registry MCP client, token 1532 and Verified by Concordium badge | Owner, active status and hosted Agent Card hash verified against the finalized Testnet record. See [Concordium identity](docs/CONCORDIUM_IDENTITY.md). |
-| Reimbursement correctness | Guard predicates and response/state separation described in the implementation plan | Boundary regressions and follow-ups that preserve the last decision |
-| Audit | Versioned events, private persistence, protected verification API and Testnet anchor | Synthetic proof confirmed against a finalized owner-signed transaction. See [Cryptographic audit trail](docs/CRYPTOGRAPHIC_AUDIT.md). |
-| Enterprise authentication and security | Individual credentials, RBAC, local tenant isolation, request quotas and approval controls | Verify authorization, rotation and tenant boundaries. See [Security architecture](docs/SECURITY_ARCHITECTURE.md). |
-| Phase 03 — identity, database security, secrets, and observability | Entra OIDC/JWKS validation and MSAL PKCE path; forced PostgreSQL RLS with HMAC-authenticated tenant context; separated roles; Managed Identity/Key Vault resolver; opt-in content-free OpenTelemetry | The synthetic local PostgreSQL 16 cluster validated the migrations, all five PostgreSQL opt-in integration tests, app-role `NOBYPASSRLS`, forced RLS, rejection of forged tenant settings, and signed checkpoint isolation. New and migrated schemas were exercised; backup/restore and SQLite migration are documented with validation evidence in the local Phase 03.1 report. The Docker Compose runtime and all Azure services remain unvalidated; no Azure resources or credits were used. See [enterprise identity, secrets, and observability](docs/IDENTITY_KEY_VAULT_OBSERVABILITY.md). |
-| Phase 04 — Azure Bicep infrastructure | Modular subscription/resource-group templates for VNet, PostgreSQL Flexible Server, ACR, private Key Vault, Managed Identities, Container Apps, manual migrations, monitoring alerts and budget alerts | Bicep build/lint and both parameter builds passed locally; Pytest and Compose configuration checks passed. These are static/local checks only. Azure provider registration, account offers, exact total below the $45 gate, secret bootstrap connectivity, reviewed image digests, RAG artifact authorization and a reviewed `what-if` remain deployment gates. This phase created no Azure resources and did not register providers. See [Bicep deployment architecture](docs/azure/bicep-architecture.md). |
-| Demo | Enterprise workspace for claims, approvals, auditing, identity and simulated commerce | Role-separated browser walkthrough, responsive screenshots and real Testnet proof. See [Dashboard](docs/DASHBOARD.md). |
-| Phase 02 — PostgreSQL and distributed readiness | Alembic schema, shared application state, PostgreSQL LangGraph checkpoints, safe SQLite snapshot migration, readiness probes and rootless runtime images | Unit and PostgreSQL integration tests, schema restore, and Compose configuration were exercised locally. Multi-process API and Compose runtime evidence remain pending Docker availability. See [PostgreSQL operations](docs/POSTGRESQL_OPERATIONS.md). |
-| Optional payments | x402 v2 HTTP simulation for synthetic fixture verification | Local challenge, separate approval and repeatable result. Live settlement depends on a compatible Testnet facilitator and manual signing. See [Payments](docs/PAYMENTS.md). |
+## Delivery status
 
-## Phase 11 preparation
+| Workstream | Progress | Evidence and acceptance |
+| --- | ---: | --- |
+| Prototype and dashboard | Complete | LangGraph reimbursement workflow, hybrid retrieval, deterministic rules, independent approvals, PostgreSQL multi-tenant persistence, and React/TypeScript dashboard are documented in the public repository. |
+| Concordium Testnet identity | Complete for Testnet | CIS-8004 token `1532`, instance `12802,0`, current Agent Card and public receipts are documented in [Concordium identity](docs/CONCORDIUM_IDENTITY.md). No Mainnet claim. |
+| Registry MCP and Verified badge | Complete for read-only Testnet checks | Official Registry MCP client, Agent Card, verifier and protocol smoke evidence are documented. Beneficiary/employee authentication remains separate. |
+| Cryptographic audit demonstration | Complete for the documented Testnet example | One historical owner-signed `RegisterData` commitment was verified; full event and opening stay private. See [cryptographic audit](docs/CRYPTOGRAPHIC_AUDIT.md). |
+| x402 feasibility and dashboard module | Complete as local simulation | HTTP 402 envelope and receipt simulation only; no wallet, facilitator, payment, chain settlement, or financial operation. See [payments](docs/PAYMENTS.md). |
+| Official hackathon submission | **100% complete** | Owner reported Encode Club portal confirmation on 2026-12-09. Public record: [Hackathon submission](docs/HACKATHON_SUBMISSION.md). No judging outcome is claimed. |
+| V2 video and public documentation | Complete | English 2:51.07 video link, real synthetic-workspace captures, updated README, submission record and this roadmap are published. The MP4 and internal production files remain local. |
 
-Use the [Phase 10 quality and telemetry baseline](docs/QUALITY_AND_OBSERVABILITY.md) for deployment acceptance. Complete the PostgreSQL integration, two-instance, restore and security acceptance gates in [PostgreSQL operations](docs/POSTGRESQL_OPERATIONS.md) before scaling the API or serving production data. Keep the dashboard and API in one Azure Container App for the initial deployment; Azure Static Web Apps is deferred. The Entra, Key Vault, and OpenTelemetry paths are implemented locally but await authorized Azure configuration and validation.
+## Production readiness
 
-## Final delivery work — GitHub automation and Azure deployment gate
+**Production readiness: pending.** Completion of the hackathon submission does not mean the application is ready for production use.
 
-| Workstream | Deliverables | Acceptance / current status |
-| --- | --- | --- |
-| GitHub CI | Python tests, PostgreSQL 16 integration and restore, synthetic SQLite import, Playwright, frontend checks, dependency/security audits, Compose smoke, image scan, and Bicep validation | Workflows are authored locally. GitHub execution is pending publication and reconciliation with the existing public `main`; no workflow result is claimed. |
-| OIDC preflight | Manually dispatched, read-only Azure identity check and Bicep `what-if`; no static client secret | Workflow stays disabled until repository variables, federation, and a protected environment are deliberately configured. |
-| Azure demo | Approved Bicep topology, synthetic runtime, cost alerts, and manual deployment plan | Not deployed. Provisioning is blocked until the account offer, permissions, resource prices, RAG artifact strategy, and consolidated cost under the $45 approval gate are verified and explicitly approved. |
-| Portfolio release | English README, existing dashboard screenshot, evaluator walkthrough, and reproducible local setup | README and walkthrough updated. No hosted demo URL and no v1.0.0 release; provenance, lint, cloud, and integrated evidence remain open. |
+| Gate | Status / next acceptance evidence |
+| --- | --- |
+| Container security | Open. Remediate the latest Trivy findings, including 76 HIGH and 1 CRITICAL reported in CI, then rerun the complete image scan. Do not suppress findings to obtain a green workflow. |
+| Integrated security validation | Open. Re-run authorization, tenant isolation/RLS, prompt/tool abuse, secrets, concurrency and recovery checks on a reviewed candidate build. |
+| Corpus and RAG index | Open. Obtain documented processing and redistribution authority for a selected corpus, build a compatible provider/model-pinned index, and validate retrieval. Keep the legacy SaúdeMais corpus/index excluded until its rights are confirmed. |
+| Azure deployment and cost | Open. Review current offer, regional quotas and total operating cost, including post-credit continuity. Get explicit owner approval before provisioning any resource. |
+| Concordium Mainnet | Not started. Mainnet identity, account, deployment and transaction behavior require separate approval and security review; Testnet evidence is not Mainnet readiness. |
+| Real x402 settlement | Not implemented. Identify and validate an officially compatible facilitator, test asset/network support, replay protection, accounting and manual approval before any payment experiment. |
+| Regulatory and privacy review | Open. Obtain qualified review of applicable healthcare, privacy, retention, data residency and operational obligations; no legal compliance certification is claimed. |
+| User pilot | Not started. Define a supervised synthetic-to-authorized-data transition, clinical/operational boundaries, support, incident response and acceptance criteria before involving real users. |
+| License and redistribution | Open for third-party dependency review. The owner confirmed authorship of the bootcamp-associated application code; this is not a blanket license grant. Review dependency and system package license terms. No project-wide open-source license is granted. |
 
-### Final delivery acceptance notes
+## Historical engineering phases
 
-- The latest local Python run after the final changes reported 71 passed, 6 skipped, 20 warnings, and 27 subtests passed; PostgreSQL tests were opt-in and skipped because no disposable PostgreSQL instance was available.
-- Local Playwright evidence (4 passing tests) exercised real UI/API routes with a deterministic synthetic graph fixture, not live Gemini, production RAG, PostgreSQL, or MCP in one transaction.
-- Existing full-Ruff findings and code/corpus provenance blockers remain release gates.
-- Do not provision Azure, register an Entra application, sign a Concordium transaction, or publish a release through the CI workflows.
+The repository contains implementation and validation documentation for RAG/evaluation, PostgreSQL and distributed state, identity/secrets/observability, Azure Bicep preparation, dashboard delivery, cryptographic audit, and x402 feasibility. Those records include local reports that intentionally remain outside Git. Consult the public technical guides linked from [README](README.md) for current implementation contracts and limitations.
+
+## Release policy
+
+No `v1.0.0` release is declared. Create a release only after production gates have been assessed against a specific version and the container scan, integrated security evidence, corpus rights, deployment cost, and operator procedures have been approved. Until then, describe this project as a hackathon prototype and decision-support demonstration.

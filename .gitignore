@@ -32,3 +32,6 @@ venv/
 /evaluation-local/
 PHASE_*_REPORT.md
 docs/PHASE_*_NEXT_STEPS.md
+
+# Local hackathon video exports and production artifacts
+/target/final-submission/

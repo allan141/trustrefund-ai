@@ -1,106 +1,193 @@
-# TrustRefund AI
-
-TrustRefund AI is a Portuguese-language healthcare reimbursement assistant. FastAPI exposes conversational endpoints, and LangGraph coordinates triage, document processing, policy retrieval, deterministic calculations, and referral for human review. Retrieval combines LlamaIndex vectors, BM25, reciprocal rank fusion, and deterministic reranking.
-
-## Dashboard Preview
+<p align="center">
+  <img src="docs/images/trustrefund-banner.svg" alt="TrustRefund AI — Verified Agents. Transparent Decisions. Accountable Automation." width="100%">
+</p>
 
 <p align="center">
-  <img src="docs/images/dashboard.png" alt="TrustRefund AI Overview dashboard in dark mode with synthetic demonstration data" width="100%">
+  <strong>Verified Agents. Transparent Decisions. Accountable Automation.</strong><br>
+  A Portuguese-language reimbursement decision-support prototype built with hybrid RAG, deterministic rules, human review, and a verifiable Concordium Testnet identity.
 </p>
-<p align="center"><em>Overview dashboard with synthetic demonstration data.</em></p>
 
-## Product and architecture
+<p align="center">
+  <a href="https://github.com/allan141/trustrefund-ai/actions/runs/47615759058"><img src="https://img.shields.io/badge/CI-latest%20run%20failed-critical?logo=githubactions&logoColor=white" alt="Latest recorded TrustRefund CI run failed at the container image vulnerability gate"></a>
+  <img src="https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white" alt="Python 3.11">
+  <img src="https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL 16">
+  <img src="https://img.shields.io/badge/Concordium-Testnet-4B6BFB" alt="Concordium Testnet">
+  <img src="https://img.shields.io/badge/x402-local%20simulation-777777" alt="x402 local simulation only">
+</p>
 
-The assistant helps an operator organize a reimbursement request, retrieve policy evidence, apply deterministic eligibility and calculation rules, and route cases for independent human review. It is a prototype and decision-support demonstration; it does not replace an insurer, clinician, legal adviser, or authorized reviewer.
+## Video demonstration
 
-The FastAPI service coordinates LangGraph components for triage, document extraction, hybrid retrieval, deterministic calculation, and review routing. Retrieval combines local vector search with BM25, reciprocal-rank fusion, and deterministic reranking. PostgreSQL 16 provides shared tenant-scoped state and LangGraph checkpoints; forced row-level security and separate runtime/migration roles are part of the database contract. The React/TypeScript dashboard and API are designed to share one Container Apps ingress. The insurer MCP server is an internal synthetic service.
+<p align="center">
+  <a href="https://drive.google.com/file/d/1dVSRl8PcbHcRHAxY5VkRK3_H79N07zNW/view?usp=sharing">
+    <img src="docs/images/demo-thumbnail-v2.jpg" alt="Watch the TrustRefund AI V2 demonstration on Google Drive" width="80%">
+  </a><br>
+  <em>Watch the 2:51 English-language walkthrough. The video contains authenticated local dashboard footage and synthetic data; historic API and Concordium evidence are identified as such.</em>
+</p>
 
-The planned Azure deployment uses Container Apps Consumption, PostgreSQL Flexible Server, managed identities and Key Vault, ACR, Entra ID, Application Insights, Azure Monitor, and Bicep. No Azure resources or public application deployment have been created or validated. The exact total remains unverified against the $45 pre-provision approval ceiling. Do not treat the Bicep templates as a free preview.
+## Product
 
-### Implemented capabilities
+TrustRefund AI helps an operator organize a reimbursement request, retrieve policy evidence, apply deterministic eligibility and calculation rules, and route the case to an independent human reviewer. It is a prototype for decision support, not an insurer, clinician, legal adviser, or autonomous approval service.
 
-- Portuguese reimbursement conversation and preserved Portuguese HTTP/MCP wire contracts.
-- RAG pipeline with citations, deterministic reimbursement rules, synthetic insurer tools, and human approval paths.
-- Individual scoped credentials and RBAC, tenant-scoped APIs, PostgreSQL RLS, idempotent records, and shared LangGraph checkpoints.
-- Versioned cryptographic audit events with a verified Concordium Testnet commitment and current CIS-8004 identity (token `1532`).
-- Testnet-only, read-only Concordium registry checks. Transaction signing remains a human wallet action.
-- x402 HTTP challenge/receipt flow explicitly limited to a local simulation; no payment settlement occurs.
-- Responsive dashboard with assistant, claims, approvals, audit, agent identity, simulated commerce, and access views.
+The user-facing conversation and HTTP/MCP wire contracts remain in Portuguese. This repository, its public technical documentation, and the video narration use English. Test and demo identities, beneficiary records, policies, receipts, and scenarios are synthetic.
 
-The demo records, MCP beneficiary, and scenarios are synthetic. The legacy SaúdeMais source corpus and its derived index are not included in this public repository because redistribution and external-processing rights remain unconfirmed. The repository includes an original synthetic fixture used only with deterministic test embeddings in CI; it is not a Gemini RAG index. A fresh checkout needs a separately authored or otherwise authorized corpus and matching Gemini index before model-backed RAG can start. No patient data is included.
+### Demonstration screens
 
-## Identity and verifiable audit
+These are real captures of the local dashboard using its synthetic demonstration workspace. They are not screenshots of a production deployment. The AI Assistant is part of the application; a separate assistant screenshot was not included in this video capture set.
 
-TrustRefund AI is registered on Concordium Testnet as CIS-8004 token `1532`. The [public Agent Card](https://trustrefund-identity.allancavalcante141.workers.dev/badge-v1/agent-card.json), [official badge verifier](https://agent-registry-mcp.concordium.com/v1/check-badge/JyP9YeEngjHhvMPUu2xn9?network=testnet), [registration transaction](https://ccdexplorer.io/testnet/transaction/11db2d1fb5f67a3f209cb93b63215c68770dc633f17308adb302576f9b61764d), and [Agent Card update transaction](https://ccdexplorer.io/testnet/transaction/2a6758c59ac6d3c68b861abe33c197a2d3f55cbfef7523273a8ca11718421fdc) are public Testnet evidence. The project has also verified an owner-signed `RegisterData` audit commitment; event content and opening remain private. See [identity evidence](docs/CONCORDIUM_IDENTITY.md) and [audit design and limitations](docs/CRYPTOGRAPHIC_AUDIT.md).
+<details>
+<summary>Overview, claims, approvals, audit, Concordium identity, and simulated commerce</summary>
 
-## Validation and release status
+| Overview | Claims management | Human approvals |
+| --- | --- | --- |
+| ![Overview dashboard with synthetic indicators](docs/images/dashboard-overview-v2.jpg) | ![Claims list with synthetic claims](docs/images/claims-management-v2.jpg) | ![Approval queue from the synthetic workspace](docs/images/approvals-v2.jpg) |
 
-The latest recorded local Python run reported 71 passed, 6 skipped, 20 warnings, and 27 subtests passed; the opt-in PostgreSQL tests are run separately in CI. The dashboard Playwright suite reported 4 passed tests using a deterministic synthetic graph fixture. The pre-fixture [GitHub Actions run](https://github.com/allan141/trustrefund-ai/actions/runs/47610023376) passed Python/security, frontend/Playwright, Bicep, PostgreSQL/RLS, and backup/restore checks but failed its API smoke because the public checkout had no RAG index. The current workflow builds a complete index from the separate deterministic synthetic fixture; check the Actions page for its result. This test backend does not measure Gemini embedding quality. There is no Azure deployment or hospital readiness claim.
+| Audit trail | Concordium agent identity | x402 simulation |
+| --- | --- | --- |
+| ![Audit trail screen](docs/images/audit-trail-v2.jpg) | ![Agent identity screen for Concordium Testnet token 1532](docs/images/agent-identity-v2.jpg) | ![Commerce screen explicitly labeled as a local simulation](docs/images/agent-commerce-v2.jpg) |
 
-No public demo URL is available yet, and no `v1.0.0` release is claimed. Full Ruff cleanup, rights clearance for reused upstream code and the legacy corpus, Azure offer-specific cost verification, authorized Entra/OIDC setup, and live integrated deployment remain release gates. See [provenance](PROVENANCE.md), [security](SECURITY.md), the [demo runbook](docs/DEMO_RUNBOOK.md), and [Azure operations](docs/azure/operations.md).
+</details>
 
-## Local development
+## How it works
 
-Use Python 3.11 and Docker Compose. Copy `.env.example` to `.env` and set `GEMINI_API_KEY` from a free-tier Gemini project. This key is accepted only for Google's official endpoint. Build an authorized index before starting the agent. [Google Gemini API documentation](https://ai.google.dev/gemini-api/docs)
+The FastAPI backend coordinates a LangGraph workflow. The RAG path combines vector retrieval, BM25, reciprocal-rank fusion, and deterministic reranking. The insurer MCP simulator supplies synthetic protocol data; deterministic backend rules calculate outcomes and route eligible cases to a different human approver. PostgreSQL 16 stores tenant-scoped state and LangGraph checkpoints with separate runtime and migration roles and forced row-level security. The React/TypeScript dashboard and API are intended to share a single ingress.
 
-```shell
-python -m pip install -r requirements.txt
-python -m app.llm
+```mermaid
+flowchart LR
+    User[Requester or operator] --> UI[React and TypeScript dashboard]
+    UI --> API[FastAPI API and authorization]
+    API --> Graph[LangGraph supervisor]
+    Graph --> Triage[Triage and document processing]
+    Graph --> RAG[Hybrid policy retrieval]
+    RAG --> Vec[Versioned vector index]
+    RAG --> BM25[BM25 and rank fusion]
+    Graph --> Rules[Deterministic eligibility and calculation]
+    Graph --> MCP[Private synthetic insurer MCP]
+    API --> PG[(PostgreSQL 16 and forced RLS)]
+    Graph --> Review[Independent human approval]
+    API --> Audit[Versioned private audit event]
+    Audit --> Concordium[Owner-signed Concordium Testnet commitment]
+    API --> Gemini[Google Gemini API, configured by operator]
 ```
 
-Prepare a separately authored synthetic corpus or one whose redistribution and processing are authorized, then build its matching index as described below before running `docker compose up --build`. The public checkout intentionally does not contain the default local paths `demo_corpus/` or `storage-demo/`. Set `TRUSTREFUND_KNOWLEDGE_DIRECTORY` and `TRUSTREFUND_INDEX_DIRECTORY` in `.env` to the local directories you prepared. Compose mounts them read-only. Index creation sends document text to the configured Gemini endpoint; never build an index from material without processing authorization. Standalone containers need equivalent mounts at `/srv/kb` and `/srv/storage`.
+### Reimbursement flow
 
-Provision scoped local credentials using the [security architecture](docs/SECURITY_ARCHITECTURE.md) before calling protected endpoints. See the [cryptographic audit trail](docs/CRYPTOGRAPHIC_AUDIT.md) for the audit API and synthetic Concordium Testnet demonstration, and [payments](docs/PAYMENTS.md) for the optional agent-to-agent simulation.
+```mermaid
+sequenceDiagram
+    actor Requester
+    participant Dashboard
+    participant API as FastAPI and LangGraph
+    participant RAG as Hybrid RAG
+    participant MCP as Synthetic insurer MCP
+    participant Rules as Deterministic rules
+    actor Approver as Independent human approver
+    participant Audit as Private audit store
 
-The [dashboard](docs/DASHBOARD.md) runs on loopback port 5173 in development or port 8080 with Compose.
+    Requester->>Dashboard: Describe a synthetic claim and attach evidence
+    Dashboard->>API: Authenticated, tenant-scoped request
+    API->>MCP: Resolve authorized synthetic beneficiary or claim data
+    API->>RAG: Retrieve applicable policy passages
+    RAG-->>API: Ranked sources with citations
+    API->>Rules: Evaluate eligibility and compute any amount
+    Rules-->>API: Deterministic result and explanation inputs
+    API->>Audit: Persist sanitized, versioned event
+    API-->>Dashboard: Decision support with cited evidence
+    Dashboard-->>Requester: Display result and next steps
+    opt Human review is required
+        Dashboard->>Approver: Present approval task to an authorized separate user
+        Approver->>API: Approve or reject under backend authorization
+        API->>Audit: Record the review outcome
+    end
+```
 
-The [quality and observability guide](docs/QUALITY_AND_OBSERVABILITY.md) covers the synthetic benchmark, correlation IDs and GCP prerequisites.
+The LLM does not grant authorization, override deterministic reimbursement rules, or sign blockchain transactions. A blockchain commitment, when used, contains a salted cryptographic commitment only; the full event and opening stay off chain.
 
-- `GET /health` checks that the API process can accept requests.
-- `POST /chat` accepts `session_id`, `mensagem`, and an optional `anexo` with `filename`, `mime_type`, and `base64`.
-- `POST /reset` clears all local chat sessions. The evaluator uses fresh session IDs.
+## Concordium identity and audit evidence
 
-The original Portuguese wire fields, decision values, policy references, and user-facing text remain part of the API and MCP contracts.
+The agent is registered as **CIS-8004 token 1532 on Concordium Testnet**, contract instance `12802,0`. Its public identity is separate from beneficiary login, employee authentication, and organization authorization.
 
-## Evaluation
+- [Public Agent Card](https://trustrefund-identity.allancavalcante141.workers.dev/badge-v1/agent-card.json) — 2,543 bytes; recorded SHA-256: `720bb41f7f40cbe513394ea746668e756c259d588bd9bb1c73b0c545fb5c4212`.
+- [Official Verified by Concordium badge verifier](https://agent-registry-mcp.concordium.com/v1/check-badge/JyP9YeEngjHhvMPUu2xn9?network=testnet).
+- [CIS-8004 registration receipt](https://ccdexplorer.io/testnet/transaction/11db2d1fb5f67a3f209cb93b63215c68770dc633f17308adb302576f9b61764d) and [Agent Card URI update receipt](https://ccdexplorer.io/testnet/transaction/2a6758c59ac6d3c68b861abe33c197a2d3f55cbfef7523273a8ca11718421fdc).
+- The application implements read-only checks through the [official Concordium Agent Registry MCP server](https://agent-registry-mcp.concordium.com/mcp). Registry lookups are distinct from beneficiary authentication; registration and card changes required owner-signed wallet transactions.
+- A historic owner-signed [RegisterData Testnet receipt](https://ccdexplorer.io/testnet/transaction/f851f5713f4d9855b09091d44119e54499d1c9ceffef45b752a8c5c66d81b73c) anchors one synthetic audit commitment. The private audit event and opening are not published.
 
-The scenarios and PDFs under `scenarios/` and `fixtures/` are original synthetic data. The simulator reads that registry and has in-memory protocol state. Gemini is a real external service. No production insurer is bundled.
+These are public Testnet records, not Mainnet deployment. The links identify historical transactions; they do not mean that a new transaction was created for this release or that every runtime operation is on chain. The current verifier and card were read-only checked during documentation preparation on 2026-12-09; the source evidence and limitations are documented in [Concordium identity](docs/CONCORDIUM_IDENTITY.md) and [cryptographic audit](docs/CRYPTOGRAPHIC_AUDIT.md).
 
-The scenarios are based on May 20, 2026. Set `TRUSTREFUND_REFERENCE_DATE=2026-05-20` in the Compose environment or `.env` before starting the evaluation stack. Leave it unset for normal operation. Review [scenario coverage](scenarios/README.md) and [asset provenance](PROVENANCE.md) before supplying any other data.
+### What is and is not integrated
+
+| Capability | Status |
+| --- | --- |
+| CIS-8004 Agent Registry identity and token 1532 | Registered on Testnet; public receipts linked above |
+| Verified by Concordium badge | Public card and official Testnet verifier linked above |
+| Concordium Agent Registry MCP | Read-only client implemented; integrated protocol smoke passed in the latest recorded CI run |
+| Cryptographic audit commitment | One historical owner-signed Testnet `RegisterData` proof; event contents remain private |
+| x402 | Local HTTP 402 envelope and receipt simulation; **no wallet, facilitator, payment, settlement, or on-chain transfer** |
+| Concordium Mainnet, Concordium ID/Verify and Access, PLTs, sponsored transactions | Not implemented or claimed |
+
+## Validation status
+
+The latest public workflow run checked for this update is [TrustRefund CI run 47615759058](https://github.com/allan141/trustrefund-ai/actions/runs/47615759058), triggered by public `main` commit `54ea3eefc9ebe3c74c3b7ec91b67366ec4aeff73` on 2026-12-06. The workflow is **failing**, and this README does not display a passing CI badge.
+
+| Check | Recorded result |
+| --- | --- |
+| Python suite | 72 passed, 6 skipped, 27 subtests passed |
+| Python security checks | Ruff correctness-rule subset passed; Bandit passed; both `pip-audit` dependency checks reported no known vulnerabilities |
+| Frontend | ESLint, typecheck and build passed; Playwright 4/4 passed with a deterministic synthetic API fixture |
+| Integrated Compose smoke | Compose validation, synthetic index creation, PostgreSQL/RLS/checkpoint/concurrency/SQLite-import checks, backup/restore, dashboard, two API readiness probes, and protected MCP smoke passed before image scanning |
+| Bicep | Build and lint passed |
+| Container image scan | **Failed:** Trivy reported 77 findings in the agent image (76 HIGH, 1 CRITICAL), including `libxml2` CVE-2026-6653. The separate Python artifact scan reported one HIGH finding for `setuptools` CVE-2025-47273, marked fixed in the scan output. See the [job log](https://github.com/allan141/trustrefund-ai/actions/runs/47615759058/job/145975399838). |
+
+The Playwright browser fixture, CI synthetic embedding backend, public Concordium chain records, and historical live Gemini validation are different evidence types. The integrated CI fixture does not measure Gemini retrieval quality. The earlier synthetic API result of BRL 120.00 from a BRL 200.00 receipt, policy citations, authorization refusal, and independent approval was demonstrated in prior local runs; those were not newly executed by the read-only video capture. See [the V2 submission summary](docs/HACKATHON_SUBMISSION.md) for the boundaries of the video evidence.
+
+## Run locally
+
+Use Python 3.11 and Docker Compose. A fresh checkout does **not** contain a policy corpus or a model-backed RAG index. The legacy SaúdeMais material and derived index remain excluded pending redistribution and processing rights confirmation. Supply a separately authored synthetic corpus or another corpus with documented rights. Index creation sends text to Google; use the free-tier Gemini project only after confirming processing authorization.
+
+1. Copy `.env.example` to `.env` and configure a free-tier `GEMINI_API_KEY` for Google's official Gemini endpoint.
+2. Install Python dependencies with `python -m pip install -r requirements.txt`.
+3. Prepare a local corpus and authorization record; build its index using `python -m ingest.build --knowledge-base ./authorized-corpus --authorization ./authorized-corpus/.authorization.json --output ./authorized-index`.
+4. Set `TRUSTREFUND_KNOWLEDGE_DIRECTORY=./authorized-corpus` and `TRUSTREFUND_INDEX_DIRECTORY=./authorized-index` in the ignored `.env`; mount both read-only.
+5. Follow the safe PostgreSQL initialization procedure in [PostgreSQL operations](docs/POSTGRESQL_OPERATIONS.md), provision scoped local identities as in [security architecture](docs/SECURITY_ARCHITECTURE.md), then validate and start Compose with `docker compose config --quiet` and `docker compose up`.
+
+The index manifest pins corpus hashes, provider, embedding model, dimensions and chunking. Rebuild after changing those inputs. Never process material without authorization. For evaluation, scenarios and PDFs under `scenarios/` and `fixtures/` are synthetic; see [evaluation instructions](docs/QUALITY_AND_OBSERVABILITY.md). The CI-only deterministic embedding backend is explicitly restricted to test mode and is not a Gemini substitute.
+
+### PostgreSQL, credentials, and Compose
+
+For Compose, copy `.env.example` to `.env`; set unique random URL-safe values for the PostgreSQL administrator, migration, and application passwords, and generate a separate URL-safe `TRUSTREFUND_RLS_CONTEXT_SECRET` with at least 43 characters. Keep `.env` local and ignored. Follow the safe existing-volume transition in [PostgreSQL operations](docs/POSTGRESQL_OPERATIONS.md) before starting services. The Compose `migrate` one-shot job creates separate roles and applies the schema; the API does not run migrations automatically. For a controlled manual migration, set `TRUSTREFUND_MIGRATION_DATABASE_URL` only in the private operator environment and run `python -m app.tools.init_database`. The utility does not modify SQLite state, and there is no automatic data migration. PostgreSQL/RLS integration tests require dedicated disposable database URLs and are skipped when they are not configured.
+
+Validate the Compose configuration before launching it:
+
+```shell
+docker compose config --quiet
+docker compose up
+```
+
+### API, dashboard, MCP, and evaluation
+
+- `GET /health` and `GET /health/live` expose liveness; `GET /health/ready` checks readiness dependencies.
+- `POST /chat` accepts `session_id`, `mensagem`, and an optional `anexo` with `filename`, `mime_type`, and `base64`. Portuguese field names and response values are part of the existing HTTP/MCP contract.
+- `POST /reset` clears local chat sessions; the evaluator uses fresh session IDs.
+- The dashboard is served on loopback port `5173` in frontend development and port `8080` with Compose. See [dashboard operations](docs/DASHBOARD.md).
+- See the [insurer MCP simulator guide](mcp/README.md) for its development configuration.
+- Run the official Concordium Testnet registry read check with `python -m app.tools.concordium_registry`. It checks the pinned CIS-8004 contract and public lookup behavior; a public token used by a connectivity check does not establish the TrustRefund registration.
+
+The synthetic scenarios use reference date 2026-05-20. Set `TRUSTREFUND_REFERENCE_DATE=2026-05-20` only for that evaluation stack; leave it unset during normal operation. Review [scenario coverage](scenarios/README.md) before running:
 
 ```shell
 python -m evaluation --output evaluation-results.json
 python -m evaluation --scripted --objective-only --scenario attachment_before_identification
 ```
 
-By default, the evaluator uses a simulated beneficiary and a model judge. Use `--scripted` to replay fixed messages and `--objective-only` with it to bypass the judge. Objective-only scores cover response presence, repeated text, privacy checks, and structured outcome checks. The modes produce different measurements. Full scores retain the 70% turn / 30% outcome weighting. Objective privacy failures score zero. Exit codes are 0 for a passing suite, 1 for a score or privacy failure, and 2 for setup or execution failures. A run with an incomplete scenario reports a null aggregate score.
+By default the evaluator uses a simulated beneficiary and model judge. `--scripted --objective-only` replays fixed messages without the judge. Those modes produce different measurements. Full scores weight turn quality at 70% and outcomes at 30%; objective privacy failures score zero. Exit codes are 0 for a passing suite, 1 for a score/privacy failure, and 2 for setup/execution failure. An incomplete scenario has a null aggregate score.
 
-## Knowledge base and index
+Useful references: [Architecture](docs/ARCHITECTURE.md) · [Dashboard](docs/DASHBOARD.md) · [Demo runbook](docs/DEMO_RUNBOOK.md) · [PostgreSQL operations](docs/POSTGRESQL_OPERATIONS.md) · [Security architecture](docs/SECURITY_ARCHITECTURE.md) · [Cryptographic audit trail](docs/CRYPTOGRAPHIC_AUDIT.md) · [Payments](docs/PAYMENTS.md) · [Provenance](PROVENANCE.md).
 
-SaúdeMais represents a fictional insurer. Its legacy corpus and derived index stay local while redistribution and processing rights are unconfirmed. They are excluded from the public tree. Compose's default local paths (`demo_corpus/` and `storage-demo/`) must be supplied locally; they are not checked-in fixtures. Prepare a corpus and a local `.authorization.json` covering all document hashes, provider, version, and approval reference. Build the index with the free-tier Gemini project only after confirming permission to process every source:
+## Hackathon submission
 
-```shell
-python -m ingest.build --knowledge-base ./authorized-corpus --authorization ./authorized-corpus/.authorization.json --output ./authorized-index
-```
+**Concordium Trusted Agents Hackathon — Encode Club · Submitted 2026-12-09.** The project owner reported that the submission portal confirmed: “Success! Your submission has been saved.” This records submission only; no finalist, award, judging, or acceptance result is claimed. See [submission record and evidence](docs/HACKATHON_SUBMISSION.md) and [the preparation checklist](docs/HACKATHON_REQUIREMENTS.md).
 
-Set `TRUSTREFUND_KNOWLEDGE_DIRECTORY=./authorized-corpus` and `TRUSTREFUND_INDEX_DIRECTORY=./authorized-index` in `.env`. Direct Gemini defaults to `gemini-embedding-001`; rebuild the versioned index when changing corpus, provider, model, dimensions, or chunking. See [provenance and rebuild requirements](PROVENANCE.md).
+## Limitations and production roadmap
 
-Keep the authorization record local and excluded from Git. Ingestion sends document text to Google for embeddings, and policy reasoning may send retrieved passages to the provider; the generated index retains extracted text. The repository does not include an authorized sample corpus or index. The legacy `kb/`, `storage/`, and SaúdeMais materials remain local pending rights confirmation.
+This is a prototype. There is no Azure deployment, production service URL, authorized production corpus, real payment settlement, or Mainnet identity. The latest CI image scan remains a release-blocking security issue. Dependency and system-package review, integrated security validation, authorized corpus/index, cloud cost verification, regulatory review, and a user pilot remain open. The repository has no blanket project license; dependency license conditions apply, and the legacy corpus remains private pending rights confirmation. See [provenance](PROVENANCE.md), [security](SECURITY.md), and the [roadmap](ROADMAP.md).
 
-See [architecture](docs/ARCHITECTURE.md), [validation baseline](docs/BASELINE.md), [security](SECURITY.md), and [hackathon preparation](docs/HACKATHON_REQUIREMENTS.md).
-
-See the [MCP simulator configuration](mcp/README.md) for direct operation.
-
-## Local checks
-
-See the [Testnet identity workflow](docs/CONCORDIUM_IDENTITY.md) for versioned Agent Cards, unsigned registration, external wallet approval and deployment trust pins.
-
-Run `python -m app.tools.concordium_registry` to check the official read-only Testnet registry, its pinned CIS-8004 contract, and public lookup behavior. The smoke test uses a public token as a connectivity check. It does not establish a TrustRefund AI registration.
-
-Run the Python unit suite with `.venv/Scripts/python -m pytest -q` on Windows or `.venv/bin/python -m pytest -q` on Linux. It uses synthetic fixtures and does not send requests to Gemini. Validate the Compose file with `docker compose config --quiet` before starting containers.
-
-## PostgreSQL and Compose
-
-PostgreSQL is the shared target for cloud persistence. SQLite remains an isolated unit-test/local adapter. For Compose, copy `.env.example` to `.env`, replace its three local database password placeholders with unique random URL-safe values, generate a separate URL-safe `TRUSTREFUND_RLS_CONTEXT_SECRET` with at least 43 characters, then follow the safe existing-volume transition in [PostgreSQL operations](docs/POSTGRESQL_OPERATIONS.md) before starting services. The initial Azure topology keeps dashboard and API in one Container App; Static Web Apps is deferred. See [Enterprise identity, secrets, and observability](docs/IDENTITY_KEY_VAULT_OBSERVABILITY.md) for Entra/MSAL, signed RLS, Key Vault, and Application Insights setup and validation boundaries.
-
-The Compose `migrate` one-shot job bootstraps separate roles and applies the schema before the API starts. The API does not auto-run migrations. For a manual controlled migration, set `TRUSTREFUND_MIGRATION_DATABASE_URL` in a private operator environment and run `python -m app.tools.init_database`. PostgreSQL and RLS integration tests require dedicated disposable URLs and are skipped otherwise. The existing SQLite state is never modified by the migration utility. No data is migrated automatically.
+The official hackathon submission is complete. Production readiness is not. No `v1.0.0` release is declared.

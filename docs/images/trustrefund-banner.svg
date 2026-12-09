@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="300" viewBox="0 0 1440 300" role="img" aria-labelledby="title desc">
+  <title id="title">TrustRefund AI</title>
+  <desc id="desc">Verified Agents. Transparent Decisions. Accountable Automation.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#101c34"/>
+      <stop offset="1" stop-color="#172c4b"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#69e2c4"/>
+      <stop offset="1" stop-color="#79a9ff"/>
+    </linearGradient>
+  </defs>
+  <rect width="1440" height="300" rx="24" fill="url(#bg)"/>
+  <circle cx="1290" cy="20" r="200" fill="#526ff0" opacity=".13"/>
+  <circle cx="1190" cy="300" r="170" fill="#4ce2c0" opacity=".08"/>
+  <path d="M1070 75h250M1120 112h200M1170 149h150M1220 186h100" stroke="#92b4dc" stroke-width="2" opacity=".25"/>
+  <g transform="translate(90 80)">
+    <path d="M52 0 100 18v38c0 39-26 66-48 78C30 122 4 95 4 56V18L52 0Z" fill="none" stroke="url(#accent)" stroke-width="7"/>
+    <path d="m30 56 15 15 30-34" fill="none" stroke="#72e5c6" stroke-linecap="round" stroke-linejoin="round" stroke-width="8"/>
+  </g>
+  <text x="225" y="133" fill="#f4f7fc" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="58" font-weight="700" letter-spacing="-1">TrustRefund AI</text>
+  <text x="229" y="184" fill="#d2deef" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="24" font-weight="500">Verified Agents. Transparent Decisions. Accountable Automation.</text>
+  <text x="229" y="229" fill="#82e7cf" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="15" font-weight="600" letter-spacing="2.4">AI DECISION SUPPORT · HUMAN REVIEW · CONCORDIUM TESTNET</text>
+</svg>
