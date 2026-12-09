@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/allan141/trustrefund-ai/actions/runs/48429898787"><img src="https://img.shields.io/badge/CI-run%2024%20failed-critical?logo=githubactions&logoColor=white" alt="TrustRefund CI run 24 failed at the container image vulnerability gate"></a>
+  <a href="https://github.com/allan141/trustrefund-ai/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://github.com/allan141/trustrefund-ai/actions/workflows/ci.yml/badge.svg?branch=main" alt="Live status of TrustRefund CI on main"></a>
   <img src="https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white" alt="Python 3.11">
   <img src="https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL 16">
   <img src="https://img.shields.io/badge/Concordium-Testnet-4B6BFB" alt="Concordium Testnet">
@@ -126,7 +126,7 @@ These are public Testnet records, not Mainnet deployment. The links identify his
 
 ## Validation status
 
-The first documentation commit, `219296730b234a2c52a9a6d6683425c2e20102de`, was validated in [TrustRefund CI run 48429898787](https://github.com/allan141/trustrefund-ai/actions/runs/48429898787) on 2026-12-09. That run is **failing**, and this README does not display a passing CI badge. Its Python, browser, Bicep, database, and MCP checks passed; Trivy stopped the integrated job.
+The public documentation commit `8f9e5fec038cb1481f5a734ebe87e6a1647a9e0a` was validated in [TrustRefund CI run 48430995959](https://github.com/allan141/trustrefund-ai/actions/runs/48430995959) on 2026-12-09. That run is **failing**; the badge above reflects the live branch status. Python, browser, Bicep, database, and MCP checks passed, while Trivy stopped the integrated job.
 
 | Check | Recorded result |
 | --- | --- |
@@ -135,7 +135,7 @@ The first documentation commit, `219296730b234a2c52a9a6d6683425c2e20102de`, was 
 | Frontend | ESLint, typecheck and build passed; Playwright 4/4 passed with a deterministic synthetic API fixture |
 | Integrated Compose smoke | Compose validation, synthetic index creation, PostgreSQL/RLS/checkpoint/concurrency/SQLite-import checks, backup/restore, dashboard, two API readiness probes, and protected MCP smoke passed before image scanning |
 | Bicep | Build and lint passed |
-| Container image scan | **Failed:** Trivy reported 77 findings in the agent image (76 HIGH, 1 CRITICAL), including `libxml2` CVE-2026-6653. The separate Python artifact scan reported one HIGH finding for `setuptools` CVE-2025-47273, marked fixed in the scan output. See the [job log](https://github.com/allan141/trustrefund-ai/actions/runs/48429898787/job/148753373019). |
+| Container image scan | **Failed:** Trivy reported 77 findings in the agent image (76 HIGH, 1 CRITICAL), including `libxml2` CVE-2026-6653. The separate Python artifact scan reported one HIGH finding for `setuptools` CVE-2025-47273, marked fixed in the scan output. See the [job log](https://github.com/allan141/trustrefund-ai/actions/runs/48430995959/job/148757276683). |
 
 The Playwright browser fixture, CI synthetic embedding backend, public Concordium chain records, and historical live Gemini validation are different evidence types. The integrated CI fixture does not measure Gemini retrieval quality. The earlier synthetic API result of BRL 120.00 from a BRL 200.00 receipt, policy citations, authorization refusal, and independent approval was demonstrated in prior local runs; those were not newly executed by the read-only video capture. See [the V2 submission summary](docs/HACKATHON_SUBMISSION.md) for the boundaries of the video evidence.
 
