@@ -126,7 +126,7 @@ These are public Testnet records, not Mainnet deployment. The links identify his
 
 ## Validation status
 
-The public `main` branch is at `08ee71ac2887c834eb15a730ef1cf958d13f7b99`. Its latest run, [TrustRefund CI run 48432105254](https://github.com/allan141/trustrefund-ai/actions/runs/48432105254), passed the Python, frontend/Playwright, PostgreSQL/Compose, and Bicep jobs but failed the container scan. The isolated candidate branch `fix/security-ci-stabilization` remediates those findings. It has **not yet passed public CI or been merged**; the status badge above remains the live status for `main`.
+The public `main` baseline `08ee71ac2887c834eb15a730ef1cf958d13f7b99` had a failed container scan in [run 48432105254](https://github.com/allan141/trustrefund-ai/actions/runs/48432105254). The remediation branch's full public pull-request workflow, [run 48457851273](https://github.com/allan141/trustrefund-ai/actions/runs/48457851273), passed all four jobs. The badge above remains the live status for `main`; check the post-merge `main` workflow before treating the container-security gate as complete.
 
 | Check | Candidate evidence |
 | --- | --- |
@@ -136,7 +136,7 @@ The public `main` branch is at `08ee71ac2887c834eb15a730ef1cf958d13f7b99`. Its l
 | MCP and RAG | Authenticated streamable-HTTP MCP call passed; synthetic hybrid retrieval returned the expected receipt passage without a Gemini secret |
 | Backup/restore | Synthetic custom-format dump restored to a separate database at revision `20261204_0003` |
 | Container images | Local Trivy 0.77.0 scan of agent, MCP, dashboard, PostgreSQL, and integration-test images: 0 HIGH, 0 CRITICAL, 0 secret detections |
-| GitHub Actions | **Pending** for the candidate branch; run 48432105254 is the failing public baseline |
+| GitHub Actions | PR run 48457851273: all four jobs passed. The post-merge `main` run is a separate acceptance check; the badge above tracks it. |
 
 See [container security remediation](docs/security/SECURITY_REMEDIATION.md) for the root-cause matrix, image changes, exact local evidence, and remaining CI gate. These synthetic checks validate artifact loading and interfaces, not Gemini model availability or production RAG quality. The Playwright browser fixture, deterministic CI embeddings, public Concordium chain records, and historical live Gemini validation remain distinct evidence types. The earlier BRL 120.00 synthetic example and its policy citations, independent approval, and audit were demonstrated in prior runs; they were not re-executed for this container change. See [the V2 submission summary](docs/HACKATHON_SUBMISSION.md) for the video evidence boundaries.
 
