@@ -238,16 +238,87 @@ jobs:
                   print(f"--- {service} startup logs ---")
                   print(combined)
           PY
-      - name: Scan built application images for critical and high vulnerabilities
+      - name: Scan all built images and generate vulnerability reports and SBOMs
+        env:
+          TRIVY_IMAGE: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+          REPORT_DIR: ${{ runner.temp }}/container-security
         run: |
-          docker pull aquasec/trivy:0.69.3
-          for service in agent mcp dashboard; do
-            image="$(docker compose --env-file "$RUNNER_TEMP/trustrefund-compose.env" images -q "$service" | head -n 1)"
-            test -n "$image"
-            scan_tag="trustrefund-ci/${service}:latest"
-            docker image tag "$image" "$scan_tag"
-            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.69.3 image --no-progress --exit-code 1 --severity HIGH,CRITICAL "$scan_tag"
+          set -uo pipefail
+          mkdir -p "$REPORT_DIR" "$RUNNER_TEMP/trivy-cache"
+          docker pull "$TRIVY_IMAGE"
+
+          docker image tag trustrefund-ai-agent trustrefund-ci/agent:latest
+          docker image tag trustrefund-ai-mcp trustrefund-ci/mcp:latest
+          docker image tag trustrefund-ai-dashboard trustrefund-ci/dashboard:latest
+          docker image tag trustrefund-ai-integration-tests trustrefund-ci/integration-tests:latest
+          database_image="$(docker compose --env-file "$RUNNER_TEMP/trustrefund-compose.env" images -q database | head -n 1)"
+          test -n "$database_image"
+          docker image tag "$database_image" trustrefund-ci/database:latest
+
+          scan_failed=0
+          for service in agent mcp dashboard database integration-tests; do
+            image="trustrefund-ci/${service}:latest"
+            report="$REPORT_DIR/${service}.trivy.json"
+            sbom="$REPORT_DIR/${service}.cyclonedx.json"
+            echo "Scanning ${image} for HIGH and CRITICAL findings."
+            if docker run --rm \
+              -v /var/run/docker.sock:/var/run/docker.sock \
+              -v "$RUNNER_TEMP/trivy-cache:/root/.cache" \
+              -v "$REPORT_DIR:/reports" \
+              "$TRIVY_IMAGE" image --timeout 15m --no-progress --exit-code 1 --severity HIGH,CRITICAL \
+              --format json --output "/reports/${service}.trivy.json" "$image"; then
+              echo "Trivy passed for ${image}."
+            else
+              scan_status=$?
+              scan_failed=1
+              echo "::error::Trivy failed for ${image} (exit ${scan_status}); the image remains blocked."
+            fi
+            if [ -s "$report" ]; then
+              python - "$report" <<'PY'
+          import json
+          import sys
+
+          report = json.load(open(sys.argv[1], encoding="utf-8"))
+          counts = {"HIGH": 0, "CRITICAL": 0}
+          for result in report.get("Results") or []:
+              for vulnerability in result.get("Vulnerabilities") or []:
+                  severity = vulnerability.get("Severity", "UNKNOWN")
+                  if severity in counts:
+                      counts[severity] += 1
+                      print(
+                          f"{severity}: {vulnerability.get('VulnerabilityID')} "
+                          f"{vulnerability.get('PkgName')} "
+                          f"{vulnerability.get('InstalledVersion')} -> "
+                          f"{vulnerability.get('FixedVersion') or 'no fixed version reported'}"
+                      )
+          print(f"Report totals: {counts['HIGH']} HIGH, {counts['CRITICAL']} CRITICAL")
+          PY
+            else
+              scan_failed=1
+              echo "::error::Trivy did not produce ${report}."
+            fi
+            if docker run --rm \
+              -v /var/run/docker.sock:/var/run/docker.sock \
+              -v "$RUNNER_TEMP/trivy-cache:/root/.cache" \
+              -v "$REPORT_DIR:/reports" \
+              "$TRIVY_IMAGE" image --timeout 15m --no-progress --scanners vuln --format cyclonedx \
+              --output "/reports/${service}.cyclonedx.json" "$image"; then
+              echo "Generated CycloneDX SBOM for ${image}."
+            else
+              scan_status=$?
+              scan_failed=1
+              echo "::error::Could not generate CycloneDX SBOM for ${image} (exit ${scan_status})."
+            fi
           done
+          exit "$scan_failed"
+      - name: Upload container security reports and SBOMs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: container-security-${{ github.sha }}
+          path: ${{ runner.temp }}/container-security/
+          if-no-files-found: warn
+          retention-days: 14
       - name: Stop containers without removing persistent volumes
         if: always()
         run: docker compose --env-file "$RUNNER_TEMP/trustrefund-compose.env" --profile distributed-test down --remove-orphans || true
