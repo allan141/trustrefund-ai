@@ -10,7 +10,7 @@ llama-index-core==0.14.23
 llama-index-retrievers-bm25==0.7.1
 llama-index-embeddings-langchain==0.5.0
 langgraph==1.2.10
-langchain-core==1.5.3
+langchain-core==1.9.2
 pymupdf==1.28.2
 pytesseract==0.3.13
 pillow==13.0.0
