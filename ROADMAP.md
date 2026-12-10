@@ -20,7 +20,7 @@ Updated 2026-12-09 after submission to the Concordium Trusted Agents Hackathon.
 
 | Gate | Status / next acceptance evidence |
 | --- | --- |
-| Container security | Open. Remediate the latest Trivy findings, including 76 HIGH and 1 CRITICAL reported in CI, then rerun the complete image scan. Do not suppress findings to obtain a green workflow. |
+| Container security | Candidate PR CI passed in [run 48457851273](https://github.com/allan141/trustrefund-ai/actions/runs/48457851273); local scans of agent, MCP, dashboard, PostgreSQL, and integration-test images report 0 HIGH, 0 CRITICAL, and 0 secret detections. Verify the post-merge `main` run via the live CI badge before closing this gate. No scanner finding was suppressed. |
 | Integrated security validation | Open. Re-run authorization, tenant isolation/RLS, prompt/tool abuse, secrets, concurrency and recovery checks on a reviewed candidate build. |
 | Corpus and RAG index | Open. Obtain documented processing and redistribution authority for a selected corpus, build a compatible provider/model-pinned index, and validate retrieval. Keep the legacy SaúdeMais corpus/index excluded until its rights are confirmed. |
 | Azure deployment and cost | Open. Review current offer, regional quotas and total operating cost, including post-credit continuity. Get explicit owner approval before provisioning any resource. |

@@ -126,18 +126,19 @@ These are public Testnet records, not Mainnet deployment. The links identify his
 
 ## Validation status
 
-The public documentation commit `8f9e5fec038cb1481f5a734ebe87e6a1647a9e0a` was validated in [TrustRefund CI run 48430995959](https://github.com/allan141/trustrefund-ai/actions/runs/48430995959) on 2026-12-09. That run is **failing**; the badge above reflects the live branch status. Python, browser, Bicep, database, and MCP checks passed, while Trivy stopped the integrated job.
+The public `main` baseline `08ee71ac2887c834eb15a730ef1cf958d13f7b99` had a failed container scan in [run 48432105254](https://github.com/allan141/trustrefund-ai/actions/runs/48432105254). The remediation branch's full public pull-request workflow, [run 48457851273](https://github.com/allan141/trustrefund-ai/actions/runs/48457851273), passed all four jobs. The badge above remains the live status for `main`; check the post-merge `main` workflow before treating the container-security gate as complete.
 
-| Check | Recorded result |
+| Check | Candidate evidence |
 | --- | --- |
-| Python suite | 72 passed, 6 skipped, 27 subtests passed |
-| Python security checks | Ruff correctness-rule subset passed; Bandit passed; both `pip-audit` dependency checks reported no known vulnerabilities |
-| Frontend | ESLint, typecheck and build passed; Playwright 4/4 passed with a deterministic synthetic API fixture |
-| Integrated Compose smoke | Compose validation, synthetic index creation, PostgreSQL/RLS/checkpoint/concurrency/SQLite-import checks, backup/restore, dashboard, two API readiness probes, and protected MCP smoke passed before image scanning |
-| Bicep | Build and lint passed |
-| Container image scan | **Failed:** Trivy reported 77 findings in the agent image (76 HIGH, 1 CRITICAL), including `libxml2` CVE-2026-6653. The separate Python artifact scan reported one HIGH finding for `setuptools` CVE-2025-47273, marked fixed in the scan output. See the [job log](https://github.com/allan141/trustrefund-ai/actions/runs/48430995959/job/148757276683). |
+| Python suite | 72 passed, 6 skipped, 27 subtests passed (local Docker test image) |
+| PostgreSQL/RLS | 6 passed against a new disposable PostgreSQL 16 database after all three Alembic revisions |
+| Distributed Compose | Two agents returned HTTP 200 for liveness/readiness, connected to shared PostgreSQL, and independently loaded the one-document synthetic RAG index |
+| MCP and RAG | Authenticated streamable-HTTP MCP call passed; synthetic hybrid retrieval returned the expected receipt passage without a Gemini secret |
+| Backup/restore | Synthetic custom-format dump restored to a separate database at revision `20261204_0003` |
+| Container images | Local Trivy 0.77.0 scan of agent, MCP, dashboard, PostgreSQL, and integration-test images: 0 HIGH, 0 CRITICAL, 0 secret detections |
+| GitHub Actions | PR run 48457851273: all four jobs passed. The post-merge `main` run is a separate acceptance check; the badge above tracks it. |
 
-The Playwright browser fixture, CI synthetic embedding backend, public Concordium chain records, and historical live Gemini validation are different evidence types. The integrated CI fixture does not measure Gemini retrieval quality. The earlier synthetic API result of BRL 120.00 from a BRL 200.00 receipt, policy citations, authorization refusal, and independent approval was demonstrated in prior local runs; those were not newly executed by the read-only video capture. See [the V2 submission summary](docs/HACKATHON_SUBMISSION.md) for the boundaries of the video evidence.
+See [container security remediation](docs/security/SECURITY_REMEDIATION.md) for the root-cause matrix, image changes, exact local evidence, and remaining CI gate. These synthetic checks validate artifact loading and interfaces, not Gemini model availability or production RAG quality. The Playwright browser fixture, deterministic CI embeddings, public Concordium chain records, and historical live Gemini validation remain distinct evidence types. The earlier BRL 120.00 synthetic example and its policy citations, independent approval, and audit were demonstrated in prior runs; they were not re-executed for this container change. See [the V2 submission summary](docs/HACKATHON_SUBMISSION.md) for the video evidence boundaries.
 
 ## Run locally
 
