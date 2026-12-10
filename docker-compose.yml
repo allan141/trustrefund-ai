@@ -1,6 +1,9 @@
 services:
   database:
-    image: postgres:16-alpine
+    image: trustrefund-ai-database:16.16
+    build:
+      context: .
+      dockerfile: docker/postgres/Dockerfile
     command: ["postgres", "-c", "hba_file=/etc/postgresql/pg_hba.conf", "-c", "password_encryption=scram-sha-256"]
     environment:
       POSTGRES_DB: trustrefund
@@ -88,7 +91,7 @@ services:
     build:
       context: .
       target: runtime
-    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--no-access-log"]
+    command: ["python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--no-access-log"]
     depends_on:
       mcp:
         condition: service_started
@@ -145,7 +148,7 @@ services:
 
   agent-second:
     image: trustrefund-ai-agent
-    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--no-access-log"]
+    command: ["python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--no-access-log"]
     profiles: [distributed-test]
     depends_on:
       migrate:

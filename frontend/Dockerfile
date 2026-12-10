@@ -1,4 +1,4 @@
-FROM node:24-alpine AS build
+FROM node:24-alpine3.25@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4 AS build
 WORKDIR /srv
 ARG VITE_TRUSTREFUND_AUTH_MODE=local
 ARG VITE_ENTRA_CLIENT_ID=
@@ -13,7 +13,10 @@ RUN npm ci
 COPY . .
 RUN npm run build
 
-FROM nginxinc/nginx-unprivileged:1.29-alpine
+FROM nginx/nginx-unprivileged:1.31.11-alpine3.24@sha256:0f745d7ec5cb09d75655840bbb697623f07feff3a35c5d9125c2275639c5bf55
+USER root
+RUN apk upgrade --no-cache
+USER 101:101
 COPY nginx.conf /etc/nginx/templates/default.conf.template
 COPY --from=build /srv/dist /usr/share/nginx/html
 ENV TRUSTREFUND_API_HOST=agent
