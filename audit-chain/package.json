@@ -7,7 +7,7 @@
   },
   "dependencies": {
     "@concordium/browser-wallet-api-helpers": "3.3.0",
-    "@concordium/web-sdk": "12.1.0"
+    "@concordium/web-sdk": "12.1.1"
   },
   "overrides": {
     "uuid": "11.1.1"
